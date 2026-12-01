@@ -25,6 +25,10 @@
 
 #define MAX_YAW_ERROR                  radians(5)
 
+#ifndef AC_ATTITUDE_CONTROL_SUB_SPEED_SCALING_ENABLED
+#define AC_ATTITUDE_CONTROL_SUB_SPEED_SCALING_ENABLED 1
+#endif
+
 class AC_AttitudeControl_Sub : public AC_AttitudeControl {
 public:
     AC_AttitudeControl_Sub(AP_AHRS_View &ahrs, AP_MotorsMulticopter& motors);
@@ -88,6 +92,12 @@ protected:
     // throttle value should be 0 ~ 1
     float get_throttle_avg_max(float throttle_in);
 
+#if AC_ATTITUDE_CONTROL_SUB_SPEED_SCALING_ENABLED
+    // returns the rate controller output scaler for control surfaces whose effectiveness depends on forward speed
+    // low_speed is set true below ATC_SPD_MIN, where the scaler is held and the integrators are frozen
+    float get_speed_scaler(bool &low_speed) const;
+#endif
+
     AP_MotorsMulticopter& _motors_multi;
 
     // Roll and Pitch rate PIDs share the same defaults:
@@ -126,4 +136,9 @@ protected:
     AP_Float              _thr_mix_man;     // throttle vs attitude control prioritisation used when using manual throttle (higher values mean we prioritise attitude control over throttle)
     AP_Float              _thr_mix_min;     // throttle vs attitude control prioritisation used when landing (higher values mean we prioritise attitude control over throttle)
     AP_Float              _thr_mix_max;     // throttle vs attitude control prioritisation used during active flight (higher values mean we prioritise attitude control over throttle)
+#if AC_ATTITUDE_CONTROL_SUB_SPEED_SCALING_ENABLED
+    AP_Float              _spd_ref;         // forward speed the rate gains are tuned at, 0 disables speed scaling
+    AP_Float              _spd_exp;         // speed scaling exponent
+    AP_Float              _spd_min;         // speed below which the scaler is held and the integrators are frozen
+#endif
 };

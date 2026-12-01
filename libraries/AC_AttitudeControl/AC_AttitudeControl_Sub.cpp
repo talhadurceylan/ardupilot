@@ -307,6 +307,34 @@ const AP_Param::GroupInfo AC_AttitudeControl_Sub::var_info[] = {
     // @User: Advanced
     AP_GROUPINFO("THR_MIX_MAN", 6, AC_AttitudeControl_Sub, _thr_mix_man, AC_ATTITUDE_CONTROL_MAN_DEFAULT),
 
+#if AC_ATTITUDE_CONTROL_SUB_SPEED_SCALING_ENABLED
+    // @Param: SPD_REF
+    // @DisplayName: Speed scaling reference speed
+    // @Description: Forward speed at which the rate controller gains are tuned. The rate controller outputs are multiplied by (ATC_SPD_REF / forward speed) ^ ATC_SPD_EXP, for vehicles that steer with control surfaces whose effectiveness depends on forward speed. 0 disables speed scaling.
+    // @Units: m/s
+    // @Range: 0 10
+    // @Increment: 0.05
+    // @User: Advanced
+    AP_GROUPINFO("SPD_REF", 7, AC_AttitudeControl_Sub, _spd_ref, 0.0f),
+
+    // @Param: SPD_EXP
+    // @DisplayName: Speed scaling exponent
+    // @Description: Exponent of the speed ratio used for speed scaling. 1 scales the gains inversely with speed, 2 inversely with the square of speed.
+    // @Range: 0 2
+    // @Increment: 0.05
+    // @User: Advanced
+    AP_GROUPINFO("SPD_EXP", 8, AC_AttitudeControl_Sub, _spd_exp, 1.0f),
+
+    // @Param: SPD_MIN
+    // @DisplayName: Speed scaling minimum speed
+    // @Description: Below this forward speed the speed scaler is held at its value for this speed and the rate controller integrators are frozen, because the control surfaces have little effect.
+    // @Units: m/s
+    // @Range: 0.05 5
+    // @Increment: 0.05
+    // @User: Advanced
+    AP_GROUPINFO("SPD_MIN", 9, AC_AttitudeControl_Sub, _spd_min, 0.5f),
+#endif
+
     // @Param: RAT_RLL_FILT
     // @DisplayName: Roll axis rate controller input frequency in Hz
     // @Description: Roll axis rate controller input frequency in Hz
@@ -426,10 +454,42 @@ void AC_AttitudeControl_Sub::rate_controller_run()
     _rate_gyro_rads = _ahrs.get_gyro_latest();
     _rate_gyro_time_us = AP_HAL::micros64();
 
-    _motors.set_roll(get_rate_roll_pid().update_all(_ang_vel_body_rads.x, _rate_gyro_rads.x, _dt_s, _motors.limit.roll));
-    _motors.set_pitch(get_rate_pitch_pid().update_all(_ang_vel_body_rads.y, _rate_gyro_rads.y, _dt_s, _motors.limit.pitch));
-    _motors.set_yaw(get_rate_yaw_pid().update_all(_ang_vel_body_rads.z, _rate_gyro_rads.z, _dt_s, _motors.limit.yaw));
+    float scaler = 1.0f;
+    bool low_speed = false;
+#if AC_ATTITUDE_CONTROL_SUB_SPEED_SCALING_ENABLED
+    scaler = get_speed_scaler(low_speed);
+#endif
+
+    _motors.set_roll(scaler * get_rate_roll_pid().update_all(_ang_vel_body_rads.x, _rate_gyro_rads.x, _dt_s, _motors.limit.roll || low_speed));
+    _motors.set_roll_ff(scaler * get_rate_roll_pid().get_ff());
+    _motors.set_pitch(scaler * get_rate_pitch_pid().update_all(_ang_vel_body_rads.y, _rate_gyro_rads.y, _dt_s, _motors.limit.pitch || low_speed));
+    _motors.set_pitch_ff(scaler * get_rate_pitch_pid().get_ff());
+    _motors.set_yaw(scaler * get_rate_yaw_pid().update_all(_ang_vel_body_rads.z, _rate_gyro_rads.z, _dt_s, _motors.limit.yaw || low_speed));
+    _motors.set_yaw_ff(scaler * get_rate_yaw_pid().get_ff());
 }
+
+#if AC_ATTITUDE_CONTROL_SUB_SPEED_SCALING_ENABLED
+// returns the rate controller output scaler for control surfaces whose effectiveness depends on forward speed
+// low_speed is set true below ATC_SPD_MIN, where the scaler is held and the integrators are frozen
+float AC_AttitudeControl_Sub::get_speed_scaler(bool &low_speed) const
+{
+    low_speed = false;
+    if (!is_positive(_spd_ref)) {
+        return 1.0f;
+    }
+    Vector3f vel_ned;
+    if (!_ahrs.get_velocity_NED(vel_ned)) {
+        // no speed estimate, use the gains tuned at the reference speed
+        return 1.0f;
+    }
+    const float speed = _ahrs.get_rotation_body_to_ned().mul_transpose(vel_ned).x;
+    const float speed_min = constrain_float(_spd_min, 0.05f, _spd_ref);
+    if (speed < speed_min) {
+        low_speed = true;
+    }
+    return powf(_spd_ref / MAX(speed, speed_min), constrain_float(_spd_exp, 0.0f, 2.0f));
+}
+#endif
 
 // sanity check parameters.  should be called once before takeoff
 void AC_AttitudeControl_Sub::parameter_sanity_check()
