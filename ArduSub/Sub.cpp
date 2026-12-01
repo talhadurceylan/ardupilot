@@ -184,6 +184,11 @@ void Sub::run_rate_controller()
     if (control_mode != Mode::Number::MANUAL && control_mode != Mode::Number::MOTOR_DETECT) {
         // run low level rate controllers that only require IMU data and set loop time
         attitude_control.rate_controller_run();
+    } else {
+        // clear rate controller feed-forward left over from the previous mode
+        motors.set_roll_ff(0.0f);
+        motors.set_pitch_ff(0.0f);
+        motors.set_yaw_ff(0.0f);
     }
 }
 
