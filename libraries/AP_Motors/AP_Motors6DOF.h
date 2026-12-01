@@ -7,6 +7,7 @@
 #include <AP_Math/AP_Math.h>        // ArduPilot Mega Vector/Matrix math Library
 #include <RC_Channel/RC_Channel.h>     // RC Channel Library
 #include "AP_MotorsMatrix.h"
+#include "AP_Motors_config.h"
 
 /// @class      AP_MotorsMatrix
 class AP_Motors6DOF : public AP_MotorsMatrix {
@@ -26,7 +27,8 @@ public:
         SUB_FRAME_SIMPLEROV_3,
         SUB_FRAME_SIMPLEROV_4,
         SUB_FRAME_SIMPLEROV_5,
-        SUB_FRAME_CUSTOM
+        SUB_FRAME_CUSTOM,
+        SUB_FRAME_TORPEDO
     } sub_frame_t;
 
     // Override parent
@@ -51,6 +53,12 @@ public:
 
     bool set_reversed(int motor_number, bool reversed);
 
+    // set update rate to motors - a value in hertz
+    void set_update_rate(uint16_t speed_hz) override;
+
+    // returns true if the given output drives a control fin servo rather than a thruster
+    bool is_fin_output(uint8_t motor_number) const;
+
     // var_info for holding Parameter information
     static const struct AP_Param::GroupInfo        var_info[];
 
@@ -64,6 +72,9 @@ protected:
     void output_armed_stabilizing() override;
     void output_armed_stabilizing_vectored();
     void output_armed_stabilizing_vectored_6dof();
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    void output_armed_stabilizing_torpedo();
+#endif
 
     // Parameters
     AP_Int8             _motor_reverse[AP_MOTORS_MAX_NUM_MOTORS];

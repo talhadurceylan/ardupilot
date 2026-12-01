@@ -19,9 +19,15 @@
 
 #include <AP_BattMonitor/AP_BattMonitor.h>
 #include <AP_HAL/AP_HAL.h>
+#include <SRV_Channel/SRV_Channel.h>
 #include "AP_Motors6DOF.h"
 
 extern const AP_HAL::HAL& hal;
+
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+// scaled servo range used for torpedo control fins, mapped to SERVOn_MIN/MAX
+static constexpr int16_t AP_MOTORS_6DOF_FIN_RANGE = 4500;
+#endif
 
 // parameters for the motor class
 const AP_Param::GroupInfo AP_Motors6DOF::var_info[] = {
@@ -175,6 +181,22 @@ void AP_Motors6DOF::setup_motors(motor_frame_class frame_class, motor_frame_type
         add_motor_raw_6dof(AP_MOTORS_MOT_6,     -1.0f,          0,              0,              -1.0f,              0,                  0,              6);
         break;
 
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    case SUB_FRAME_TORPEDO:
+        // single stern thruster and four control fins in a + layout, the fins are driven as angle servos.
+        // positive fin output is a right-handed rotation about the fin's outward span axis
+        _frame_class_string = "TORPEDO";
+        add_motor_raw_6dof(AP_MOTORS_MOT_1,     0,              0,              0,              0,                  1.0f,               0,              1); // thruster
+        add_motor_raw_6dof(AP_MOTORS_MOT_2,     -1.0f,          0,              1.0f,           0,                  0,                  0,              2); // top fin
+        add_motor_raw_6dof(AP_MOTORS_MOT_3,     -1.0f,          -1.0f,          0,              0,                  0,                  0,              3); // right fin
+        add_motor_raw_6dof(AP_MOTORS_MOT_4,     -1.0f,          0,              -1.0f,          0,                  0,                  0,              4); // bottom fin
+        add_motor_raw_6dof(AP_MOTORS_MOT_5,     -1.0f,          1.0f,           0,              0,                  0,                  0,              5); // left fin
+        for (uint8_t i = AP_MOTORS_MOT_2; i <= AP_MOTORS_MOT_5; i++) {
+            SRV_Channels::set_angle(SRV_Channels::get_motor_function(i), AP_MOTORS_6DOF_FIN_RANGE);
+        }
+        break;
+#endif
+
     case SUB_FRAME_CUSTOM:
         // Put your custom motor setup here
         //break;
@@ -221,10 +243,42 @@ void AP_Motors6DOF::output_min()
     // fill the motor_out[] array for HIL use and send minimum value to each motor
     // ToDo find a field to store the minimum pwm instead of hard coding 1500
     for (i=0; i<AP_MOTORS_MAX_NUM_MOTORS; i++) {
-        if (motor_enabled[i]) {
+        if (!motor_enabled[i]) {
+            continue;
+        }
+        if (is_fin_output(i)) {
+            rc_write_angle(i, 0);
+        } else {
             rc_write(i, 1500);
         }
     }
+}
+
+// returns true if the given output drives a control fin servo rather than a thruster
+bool AP_Motors6DOF::is_fin_output(uint8_t motor_number) const
+{
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    return (sub_frame_t)_active_frame_class == SUB_FRAME_TORPEDO &&
+           motor_number >= AP_MOTORS_MOT_2 && motor_number <= AP_MOTORS_MOT_5;
+#else
+    return false;
+#endif
+}
+
+// set update rate to motors - a value in hertz
+// fin servos are left at the default rate
+void AP_Motors6DOF::set_update_rate(uint16_t speed_hz)
+{
+    // record requested speed
+    _speed_hz = speed_hz;
+
+    uint32_t mask = 0;
+    for (uint8_t i = 0; i < AP_MOTORS_MAX_NUM_MOTORS; i++) {
+        if (motor_enabled[i] && !is_fin_output(i)) {
+            mask |= 1U << i;
+        }
+    }
+    rc_set_freq(mask, _speed_hz);
 }
 
 int16_t AP_Motors6DOF::calc_thrust_to_pwm(float thrust_in) const
@@ -238,6 +292,7 @@ void AP_Motors6DOF::output_to_motors()
 {
     int8_t i;
     int16_t motor_out[AP_MOTORS_MAX_NUM_MOTORS];    // final pwm values sent to the motor
+    bool fins_active = false;                       // fins are centred unless the motors are running
 
     switch (_spool_state) {
     case SpoolState::SHUT_DOWN:
@@ -266,12 +321,18 @@ void AP_Motors6DOF::output_to_motors()
                 motor_out[i] = calc_thrust_to_pwm(_thrust_rpyt_out[i]);
             }
         }
+        fins_active = true;
         break;
     }
 
     // send output to each motor
     for (i=0; i<AP_MOTORS_MAX_NUM_MOTORS; i++) {
-        if (motor_enabled[i]) {
+        if (!motor_enabled[i]) {
+            continue;
+        }
+        if (is_fin_output(i)) {
+            rc_write_angle(i, fins_active ? _thrust_rpyt_out[i] * AP_MOTORS_6DOF_FIN_RANGE : 0);
+        } else {
             rc_write(i, motor_out[i]);
         }
     }
@@ -292,6 +353,10 @@ void AP_Motors6DOF::output_armed_stabilizing()
         output_armed_stabilizing_vectored();
     } else if ((sub_frame_t)_active_frame_class == SUB_FRAME_VECTORED_6DOF) {
         output_armed_stabilizing_vectored_6dof();
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    } else if ((sub_frame_t)_active_frame_class == SUB_FRAME_TORPEDO) {
+        output_armed_stabilizing_torpedo();
+#endif
     } else {
         uint8_t i;                          // general purpose counter
         float   roll_thrust;                // roll thrust input value, +/- 1.0
@@ -383,11 +448,51 @@ void AP_Motors6DOF::output_armed_stabilizing()
     _output_limited = constrain_float(_output_limited, 0.0f, 1.0f);
 
     for (uint8_t i = 0; i < AP_MOTORS_MAX_NUM_MOTORS; i++) {
-        if (motor_enabled[i]) {
+        // current limiting only applies to thrusters, fin servos keep full authority
+        if (motor_enabled[i] && !is_fin_output(i)) {
             _thrust_rpyt_out[i] *= _output_limited;
         }
     }
 }
+
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+// mixer for a torpedo with one thruster and control fins
+// the thruster only follows the forward command, there is no vertical or lateral actuator
+void AP_Motors6DOF::output_armed_stabilizing_torpedo()
+{
+    const float roll_thrust = _roll_in + _roll_in_ff;
+    const float pitch_thrust = _pitch_in + _pitch_in_ff;
+    const float yaw_thrust = _yaw_in + _yaw_in_ff;
+
+    limit.set_all(false);
+
+    float fin_max = 1.0f;
+    for (uint8_t i = 0; i < AP_MOTORS_MAX_NUM_MOTORS; i++) {
+        if (!motor_enabled[i]) {
+            continue;
+        }
+        if (is_fin_output(i)) {
+            // fin direction is set with SERVOn_REVERSED, not MOT_n_DIRECTION
+            _thrust_rpyt_out[i] = roll_thrust * _roll_factor[i] +
+                                  pitch_thrust * _pitch_factor[i] +
+                                  yaw_thrust * _yaw_factor[i];
+            fin_max = MAX(fin_max, fabsf(_thrust_rpyt_out[i]));
+        } else {
+            _thrust_rpyt_out[i] = constrain_float(_motor_reverse[i] * _forward_in * _forward_factor[i], -1.0f, 1.0f);
+        }
+    }
+
+    // scale all fins together on saturation to keep the roll/pitch/yaw ratio
+    if (fin_max > 1.0f) {
+        for (uint8_t i = 0; i < AP_MOTORS_MAX_NUM_MOTORS; i++) {
+            if (motor_enabled[i] && is_fin_output(i)) {
+                _thrust_rpyt_out[i] /= fin_max;
+            }
+        }
+        limit.set_rpy(true);
+    }
+}
+#endif
 
 // output_armed - sends commands to the motors
 // includes new scaling stability patch
