@@ -266,6 +266,12 @@ void Sub::ten_hz_logging_loop()
 // should be run at 25hz
 void Sub::twentyfive_hz_logging()
 {
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    if (is_torpedo_frame() && should_log(MASK_LOG_CTUN)) {
+        g2.torpedo_depth.Write_Log();
+    }
+#endif
+
     if (should_log(MASK_LOG_ATTITUDE_FAST)) {
         Log_Write_Attitude();
         attitude_control.Write_ANG();

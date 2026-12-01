@@ -3,6 +3,8 @@
 #if AP_MOTORS_FRAME_TORPEDO_ENABLED
 
 #include <AP_Math/AP_Math.h>
+#include <AP_HAL/AP_HAL.h>
+#include <AP_Logger/AP_Logger.h>
 
 const AP_Param::GroupInfo TorpedoDepth::var_info[] = {
     // @Param: DPT_P
@@ -87,15 +89,76 @@ float TorpedoDepth::update(float climb_rate_cmd_ms, float depth_m, float climb_r
     // closed loop climb rate correction, the integrator absorbs buoyancy, hull pitching moments
     // and angle of attack. Working in climb rate keeps the loop gain independent of speed.
     const float correction = _pid_climb.update_all(climb_target, climb_rate_ms, dt, _pitch_limited || low_speed);
-    if (low_speed) {
-        return 0.0f;
+
+    float pitch_out = 0.0f;
+    if (!low_speed) {
+        // flight path angle for the corrected climb rate
+        const float pitch = asinf(constrain_float((climb_target + correction) / speed, -1.0f, 1.0f));
+        pitch_out = constrain_float(pitch, -pitch_max, pitch_up_max);
+        _pitch_limited = !is_equal(pitch, pitch_out);
     }
 
-    // flight path angle for the corrected climb rate
-    const float pitch = asinf(constrain_float((climb_target + correction) / speed, -1.0f, 1.0f));
-    const float pitch_out = constrain_float(pitch, -pitch_max, pitch_up_max);
-    _pitch_limited = !is_equal(pitch, pitch_out);
+#if HAL_LOGGING_ENABLED
+    _log.update_ms = AP_HAL::millis();
+    _log.depth_m = depth_m;
+    _log.climb_target_ms = climb_target;
+    _log.climb_rate_ms = climb_rate_ms;
+    _log.speed_ms = speed_ms;
+    _log.pitch_rad = pitch_out;
+    _log.flags = 0;
+    if (low_speed) {
+        _log.flags |= uint8_t(LogFlags::LOW_SPEED);
+    }
+    if (_pitch_limited) {
+        _log.flags |= uint8_t(LogFlags::PITCH_LIMITED);
+    }
+    if (!is_zero(climb_rate_cmd_ms)) {
+        _log.flags |= uint8_t(LogFlags::PILOT_CLIMB);
+    }
+#endif
+
     return pitch_out;
 }
+
+#if HAL_LOGGING_ENABLED
+// @LoggerMessage: TDPT
+// @Description: Torpedo frame depth controller
+// @Field: TimeUS: Time since system startup
+// @Field: TDep: target depth
+// @Field: Dep: depth
+// @Field: DCRt: desired climb rate
+// @Field: CRt: climb rate
+// @Field: Spd: forward speed estimate
+// @Field: P: climb rate correction, P term
+// @Field: I: climb rate correction, I term
+// @Field: D: climb rate correction, D term
+// @Field: DPit: target pitch
+// @Field: Flags: controller state
+// @FieldBitmaskEnum: Flags: TorpedoDepth::LogFlags
+void TorpedoDepth::Write_Log() const
+{
+    // only while the controller is running
+    if (AP_HAL::millis() - _log.update_ms > 100) {
+        return;
+    }
+    const AP_PIDInfo &pid = _pid_climb.get_pid_info();
+    AP::logger().WriteStreaming("TDPT",
+                                "TimeUS,TDep,Dep,DCRt,CRt,Spd,P,I,D,DPit,Flags",
+                                "smmnnnnnnd-",
+                                "F0000000000",
+                                "QfffffffffB",
+                                AP_HAL::micros64(),
+                                _target_depth_m,
+                                _log.depth_m,
+                                _log.climb_target_ms,
+                                _log.climb_rate_ms,
+                                _log.speed_ms,
+                                pid.P,
+                                pid.I,
+                                pid.D,
+                                degrees(_log.pitch_rad),
+                                _log.flags);
+}
+#endif
 
 #endif  // AP_MOTORS_FRAME_TORPEDO_ENABLED

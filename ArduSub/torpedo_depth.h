@@ -6,6 +6,7 @@
 
 #include <AP_Param/AP_Param.h>
 #include <AC_PID/AC_PID.h>
+#include <AP_Logger/AP_Logger_config.h>
 
 /*
   depth control for a torpedo shaped vehicle that has no vertical thrust and
@@ -25,6 +26,18 @@ public:
     float update(float climb_rate_cmd_ms, float depth_m, float climb_rate_ms, float speed_ms, float dt);
 
     float get_target_depth_m() const { return _target_depth_m; }
+
+#if HAL_LOGGING_ENABLED
+    // bits of the TDPT Flags field
+    enum class LogFlags : uint8_t {
+        LOW_SPEED     = (1U << 0),  // below the minimum speed, pitch level and integrator frozen
+        PITCH_LIMITED = (1U << 1),  // target pitch at the limit, integrator frozen
+        PILOT_CLIMB   = (1U << 2),  // pilot is commanding a climb rate
+    };
+
+    // write a TDPT log message if the controller has run recently
+    void Write_Log() const;
+#endif
 
 private:
     AP_Float _depth_p;
@@ -50,6 +63,19 @@ private:
 
     float _target_depth_m;
     bool _pitch_limited;
+
+#if HAL_LOGGING_ENABLED
+    // values from the last update for logging
+    struct {
+        uint32_t update_ms;
+        float depth_m;
+        float climb_target_ms;
+        float climb_rate_ms;
+        float speed_ms;
+        float pitch_rad;
+        uint8_t flags;
+    } _log;
+#endif
 };
 
 #endif  // AP_MOTORS_FRAME_TORPEDO_ENABLED
