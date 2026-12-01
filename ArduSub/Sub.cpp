@@ -378,6 +378,13 @@ void Sub::update_altitude()
 #endif  // HAL_LOGGING_ENABLED
 }
 
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+bool Sub::is_torpedo_frame() const
+{
+    return (AP_Motors6DOF::sub_frame_t)g.frame_configuration.get() == AP_Motors6DOF::SUB_FRAME_TORPEDO;
+}
+#endif
+
 bool Sub::control_check_barometer()
 {
     if (!ap.depth_sensor_present) { // can't hold depth without a depth sensor

@@ -208,6 +208,11 @@ protected:
 
     void run_pre();
     void run_post();
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    // depth hold by pitch on the torpedo frame, returns the target pitch in centidegrees
+    float torpedo_depth_pitch_cd();
+    float torpedo_depth_m() const;
+#endif
 
     const char *name() const override { return "Depth Hold"; }
     const char *name4() const override { return "ALTH"; }

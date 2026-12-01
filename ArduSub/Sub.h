@@ -591,6 +591,9 @@ private:
     uint32_t last_do_motor_test_ms = 0;
 
     bool control_check_barometer();
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    bool is_torpedo_frame() const;
+#endif
 
     // vehicle specific waypoint info helpers
     bool get_wp_distance_m(float &distance) const override;

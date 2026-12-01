@@ -17,6 +17,10 @@ bool ModeAlthold::init(bool ignore_checks) {
 
     sub.last_pilot_heading_rad = ahrs.get_yaw_rad();
 
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    g2.torpedo_depth.reset(torpedo_depth_m());
+#endif
+
     return true;
 }
 
@@ -44,6 +48,9 @@ void ModeAlthold::run_pre()
         attitude_control->relax_attitude_controllers();
         position_control->D_relax_controller(motors.get_throttle_hover());
         sub.last_pilot_heading_rad = ahrs.get_yaw_rad();
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+        g2.torpedo_depth.reset(torpedo_depth_m());
+#endif
         return;
     }
 
@@ -71,6 +78,12 @@ void ModeAlthold::run_pre()
     }
 
     sub.get_pilot_desired_lean_angles(channel_roll->get_control_in(), channel_pitch->get_control_in(), target_roll, target_pitch, attitude_control->get_althold_lean_angle_max_cd());
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    if (sub.is_torpedo_frame()) {
+        // depth is held by pitch, the pilot pitch input is not used
+        target_pitch = torpedo_depth_pitch_cd();
+    }
+#endif
 
     // get pilot's desired yaw rate
     float yaw_input = channel_yaw->pwm_to_angle_dz_trim(channel_yaw->get_dead_zone() * sub.gain, channel_yaw->get_radio_trim());
@@ -106,6 +119,12 @@ void ModeAlthold::run_post()
 }
 
 void ModeAlthold::control_depth() {
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    if (sub.is_torpedo_frame()) {
+        // no vertical thrust, depth is controlled by pitch in run_pre()
+        return;
+    }
+#endif
     // return 0.2f when at the surface to p
     // scale linearly between 0.2f and 1.0f as we approach the surface
     float distance_to_surface = (g.surface_depth - inertial_nav.get_position_z_up_cm()) * 0.01f;
@@ -128,3 +147,30 @@ void ModeAlthold::control_depth() {
     position_control->D_set_pos_target_from_climb_rate_cms(target_climb_rate_cms);
     position_control->D_update_controller();
 }
+
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+// current depth in metres, positive down
+float ModeAlthold::torpedo_depth_m() const
+{
+    return -inertial_nav.get_position_z_up_cm() * 0.01f;
+}
+
+// depth hold by pitch on the torpedo frame, returns the target pitch in centidegrees
+float ModeAlthold::torpedo_depth_pitch_cd()
+{
+    float climb_rate_cmd_cms = sub.get_pilot_desired_climb_rate(channel_throttle->get_control_in());
+    climb_rate_cmd_cms = constrain_float(climb_rate_cmd_cms, -sub.get_pilot_speed_dn(), g.pilot_speed_up);
+
+    // forward speed through the water, zero without an estimate so the controller holds level pitch
+    float speed_ms = 0.0f;
+    Vector3f vel_ned;
+    if (ahrs.get_velocity_NED(vel_ned)) {
+        speed_ms = ahrs.get_rotation_body_to_ned().mul_transpose(vel_ned).x;
+    }
+
+    const float pitch_rad = g2.torpedo_depth.update(climb_rate_cmd_cms * 0.01f, torpedo_depth_m(),
+                                                    inertial_nav.get_velocity_z_up_cms() * 0.01f,
+                                                    speed_ms, G_Dt);
+    return rad_to_cd(pitch_rad);
+}
+#endif

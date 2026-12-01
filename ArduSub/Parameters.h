@@ -6,6 +6,7 @@
 
 #include <AP_Arming/AP_Arming.h>
 #include "actuators.h"
+#include "torpedo_depth.h"
 // Global parameter class.
 //
 class Parameters {
@@ -410,6 +411,10 @@ public:
 
     // Used to track parameter conversions
     AP_Int8 param_conversion_increment;
+
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    TorpedoDepth torpedo_depth;
+#endif
 };
 
 extern const AP_Param::Info        var_info[];

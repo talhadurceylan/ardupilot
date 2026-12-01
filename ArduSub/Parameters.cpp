@@ -772,6 +772,12 @@ const AP_Param::GroupInfo ParametersG2::var_info[] = {
     // This allows one time conversion while allowing user to flash between versions with and without converted params
     AP_GROUPINFO_FLAGS("PARM_FMT_VER", 24, ParametersG2, param_conversion_increment, 0, AP_PARAM_FLAG_HIDDEN),
 
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    // @Group: TORP_
+    // @Path: torpedo_depth.cpp
+    AP_SUBGROUPINFO(torpedo_depth, "TORP_", 25, ParametersG2, TorpedoDepth),
+#endif
+
     AP_GROUPEND
 };
 
