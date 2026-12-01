@@ -327,7 +327,7 @@ const AP_Param::GroupInfo AC_AttitudeControl_Sub::var_info[] = {
 
     // @Param: SPD_MIN
     // @DisplayName: Speed scaling minimum speed
-    // @Description: Below this forward speed the speed scaler is held at its value for this speed and the rate controller integrators are frozen, because the control surfaces have little effect.
+    // @Description: Below this forward speed the speed scaler is held at its value for this speed and the rate controller integrators are frozen, because the control surfaces have little effect. Without a speed estimate the scaler is 1 and the integrators are also frozen.
     // @Units: m/s
     // @Range: 0.05 5
     // @Increment: 0.05
@@ -470,7 +470,7 @@ void AC_AttitudeControl_Sub::rate_controller_run()
 
 #if AC_ATTITUDE_CONTROL_SUB_SPEED_SCALING_ENABLED
 // returns the rate controller output scaler for control surfaces whose effectiveness depends on forward speed
-// low_speed is set true below ATC_SPD_MIN, where the scaler is held and the integrators are frozen
+// low_speed is set true below ATC_SPD_MIN or without a speed estimate, the integrators are then frozen
 float AC_AttitudeControl_Sub::get_speed_scaler(bool &low_speed) const
 {
     low_speed = false;
@@ -479,7 +479,9 @@ float AC_AttitudeControl_Sub::get_speed_scaler(bool &low_speed) const
     }
     Vector3f vel_ned;
     if (!_ahrs.get_velocity_NED(vel_ned)) {
-        // no speed estimate, use the gains tuned at the reference speed
+        // no speed estimate, use the gains tuned at the reference speed and hold the
+        // integrators as control surface effectiveness is unknown
+        low_speed = true;
         return 1.0f;
     }
     const float speed = _ahrs.get_rotation_body_to_ned().mul_transpose(vel_ned).x;

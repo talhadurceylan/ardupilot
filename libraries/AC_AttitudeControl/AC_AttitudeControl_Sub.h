@@ -94,7 +94,7 @@ protected:
 
 #if AC_ATTITUDE_CONTROL_SUB_SPEED_SCALING_ENABLED
     // returns the rate controller output scaler for control surfaces whose effectiveness depends on forward speed
-    // low_speed is set true below ATC_SPD_MIN, where the scaler is held and the integrators are frozen
+    // low_speed is set true below ATC_SPD_MIN or without a speed estimate, the integrators are then frozen
     float get_speed_scaler(bool &low_speed) const;
 #endif
 
