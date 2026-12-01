@@ -47,6 +47,13 @@ namespace {
 
 bool ModeMotordetect::init(bool ignore_checks)
 {
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    // fin servos cannot be detected by pulsing them like thrusters
+    if ((AP_Motors6DOF::sub_frame_t)g.frame_configuration.get() == AP_Motors6DOF::SUB_FRAME_TORPEDO) {
+        gcs().send_text(MAV_SEVERITY_WARNING, "Motor detection not supported on torpedo frame");
+        return false;
+    }
+#endif
     current_motor = 0;
     md_state = STANDBY;
     current_direction = UP;
