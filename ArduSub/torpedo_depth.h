@@ -23,7 +23,10 @@ public:
 
     // move the target depth with the climb rate demand and return the target pitch angle in radians
     // depth_m is positive down, climb rates are positive up, speed_ms is the forward speed
-    float update(float climb_rate_cmd_ms, float depth_m, float climb_rate_ms, float speed_ms, float dt);
+    // pitch_rate_max_rads is the attitude controller's pitch rate limit, 0 if unlimited, and
+    // pitch_response_s the time it takes to reach that rate, both used for the stopping point
+    float update(float climb_rate_cmd_ms, float depth_m, float climb_rate_ms, float speed_ms,
+                 float pitch_rate_max_rads, float pitch_response_s, float dt);
 
     float get_target_depth_m() const { return _target_depth_m; }
 
@@ -63,6 +66,7 @@ private:
 
     float _target_depth_m;
     bool _pitch_limited;
+    bool _pilot_climb;
 
 #if HAL_LOGGING_ENABLED
     // values from the last update for logging

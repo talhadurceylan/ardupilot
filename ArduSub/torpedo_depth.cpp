@@ -62,10 +62,12 @@ void TorpedoDepth::reset(float depth_m)
     _pid_climb.reset_I();
     _pid_climb.reset_filter();
     _pitch_limited = false;
+    _pilot_climb = false;
 }
 
 // move the target depth with the climb rate demand and return the target pitch angle in radians
-float TorpedoDepth::update(float climb_rate_cmd_ms, float depth_m, float climb_rate_ms, float speed_ms, float dt)
+float TorpedoDepth::update(float climb_rate_cmd_ms, float depth_m, float climb_rate_ms, float speed_ms,
+                           float pitch_rate_max_rads, float pitch_response_s, float dt)
 {
     const float pitch_max = radians(constrain_float(_pitch_max_deg, 5.0f, 45.0f));
     // reduce nose up authority close to the surface so the vehicle does not breach
@@ -77,10 +79,19 @@ float TorpedoDepth::update(float climb_rate_cmd_ms, float depth_m, float climb_r
 
     float climb_target;
     if (!is_zero(climb_rate_cmd_ms)) {
-        // pilot is changing depth: follow the demanded climb rate and hold wherever the stick is released
+        // pilot is changing depth: follow the demanded climb rate
         _target_depth_m = depth_m;
         climb_target = constrain_float(climb_rate_cmd_ms, -climb_max, climb_max);
+        _pilot_climb = true;
     } else {
+        if (_pilot_climb && is_positive(pitch_rate_max_rads)) {
+            // stick released: hold the depth where the vehicle can stop. The climb rate can only
+            // change as fast as the flight path angle, so the vertical deceleration is limited to
+            // speed times the pitch rate limit, after the time the pitch needs to respond.
+            const float accel_max = speed * pitch_rate_max_rads;
+            _target_depth_m = depth_m - climb_rate_ms * (MAX(pitch_response_s, 0.0f) + fabsf(climb_rate_ms) / (2.0f * accel_max));
+        }
+        _pilot_climb = false;
         // desired climb rate from the depth error, limited to what the pitch limit allows at this speed
         climb_target = constrain_float(_depth_p * (depth_m - _target_depth_m), -climb_max, climb_max);
     }
