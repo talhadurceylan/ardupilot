@@ -458,6 +458,8 @@ void AP_Motors6DOF::output_armed_stabilizing()
 #if AP_MOTORS_FRAME_TORPEDO_ENABLED
 // mixer for a torpedo with one thruster and control fins
 // the thruster only follows the forward command, there is no vertical or lateral actuator
+// on fin saturation pitch and yaw keep priority over roll: they steer the vehicle's path
+// (depth and heading), roll gets the fin travel that is left
 void AP_Motors6DOF::output_armed_stabilizing_torpedo()
 {
     const float roll_thrust = _roll_in + _roll_in_ff;
@@ -466,30 +468,46 @@ void AP_Motors6DOF::output_armed_stabilizing_torpedo()
 
     limit.set_all(false);
 
-    float fin_max = 1.0f;
+    // pitch and yaw first, scaled together if they alone saturate a fin
+    float pitch_yaw_max = 1.0f;
     for (uint8_t i = 0; i < AP_MOTORS_MAX_NUM_MOTORS; i++) {
         if (!motor_enabled[i]) {
             continue;
         }
         if (is_fin_output(i)) {
             // fin direction is set with SERVOn_REVERSED, not MOT_n_DIRECTION
-            _thrust_rpyt_out[i] = roll_thrust * _roll_factor[i] +
-                                  pitch_thrust * _pitch_factor[i] +
-                                  yaw_thrust * _yaw_factor[i];
-            fin_max = MAX(fin_max, fabsf(_thrust_rpyt_out[i]));
+            _thrust_rpyt_out[i] = pitch_thrust * _pitch_factor[i] + yaw_thrust * _yaw_factor[i];
+            pitch_yaw_max = MAX(pitch_yaw_max, fabsf(_thrust_rpyt_out[i]));
         } else {
             _thrust_rpyt_out[i] = constrain_float(_motor_reverse[i] * _forward_in * _forward_factor[i], -1.0f, 1.0f);
         }
     }
+    if (pitch_yaw_max > 1.0f) {
+        limit.pitch = true;
+        limit.yaw = true;
+    }
 
-    // scale all fins together on saturation to keep the roll/pitch/yaw ratio
-    if (fin_max > 1.0f) {
-        for (uint8_t i = 0; i < AP_MOTORS_MAX_NUM_MOTORS; i++) {
-            if (motor_enabled[i] && is_fin_output(i)) {
-                _thrust_rpyt_out[i] /= fin_max;
+    // largest share of the roll demand that keeps every fin within its travel
+    float roll_scale = 1.0f;
+    for (uint8_t i = 0; i < AP_MOTORS_MAX_NUM_MOTORS; i++) {
+        if (motor_enabled[i] && is_fin_output(i)) {
+            _thrust_rpyt_out[i] /= pitch_yaw_max;
+            const float roll_out = roll_thrust * _roll_factor[i];
+            if (is_positive(roll_out)) {
+                roll_scale = MIN(roll_scale, (1.0f - _thrust_rpyt_out[i]) / roll_out);
+            } else if (is_negative(roll_out)) {
+                roll_scale = MIN(roll_scale, (-1.0f - _thrust_rpyt_out[i]) / roll_out);
             }
         }
-        limit.set_rpy(true);
+    }
+    roll_scale = constrain_float(roll_scale, 0.0f, 1.0f);
+    if (roll_scale < 1.0f) {
+        limit.roll = true;
+    }
+    for (uint8_t i = 0; i < AP_MOTORS_MAX_NUM_MOTORS; i++) {
+        if (motor_enabled[i] && is_fin_output(i)) {
+            _thrust_rpyt_out[i] += roll_scale * roll_thrust * _roll_factor[i];
+        }
     }
 }
 #endif
