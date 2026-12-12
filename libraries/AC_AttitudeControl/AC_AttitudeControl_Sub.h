@@ -77,6 +77,10 @@ public:
     // Used to enforce consistent heading changes without large instantaneous yaw errors.
     void input_euler_angle_roll_pitch_slew_yaw_cd(float euler_roll_angle_cd, float euler_pitch_angle_cd, float euler_yaw_angle_cd, float slew_yaw_rate_cds);
 
+    // returns true and the forward speed in m/s along the body x axis when the EKF has a horizontal velocity
+    // estimate from a measurement, false in constant position mode where the velocity is not measured
+    bool get_forward_speed_ms(float &speed_ms) const;
+
     // user settable parameters
     static const struct AP_Param::GroupInfo var_info[];
 

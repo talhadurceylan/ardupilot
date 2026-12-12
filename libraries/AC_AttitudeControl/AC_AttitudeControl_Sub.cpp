@@ -477,14 +477,13 @@ float AC_AttitudeControl_Sub::get_speed_scaler(bool &low_speed) const
     if (!is_positive(_spd_ref)) {
         return 1.0f;
     }
-    Vector3f vel_ned;
-    if (!_ahrs.get_velocity_NED(vel_ned)) {
+    float speed;
+    if (!get_forward_speed_ms(speed)) {
         // no speed estimate, use the gains tuned at the reference speed and hold the
         // integrators as control surface effectiveness is unknown
         low_speed = true;
         return 1.0f;
     }
-    const float speed = _ahrs.get_rotation_body_to_ned().mul_transpose(vel_ned).x;
     const float speed_min = constrain_float(_spd_min, 0.05f, _spd_ref);
     if (speed < speed_min) {
         low_speed = true;
@@ -492,6 +491,22 @@ float AC_AttitudeControl_Sub::get_speed_scaler(bool &low_speed) const
     return powf(_spd_ref / MAX(speed, speed_min), constrain_float(_spd_exp, 0.0f, 2.0f));
 }
 #endif
+
+// returns true and the forward speed in m/s along the body x axis when the EKF has a horizontal velocity
+// estimate from a measurement, false in constant position mode where the velocity is not measured
+bool AC_AttitudeControl_Sub::get_forward_speed_ms(float &speed_ms) const
+{
+    nav_filter_status filt_status;
+    Vector3f vel_ned;
+    if (!_ahrs.get_filter_status(filt_status) ||
+        !filt_status.flags.horiz_vel ||
+        filt_status.flags.const_pos_mode ||
+        !_ahrs.get_velocity_NED(vel_ned)) {
+        return false;
+    }
+    speed_ms = _ahrs.get_rotation_body_to_ned().mul_transpose(vel_ned).x;
+    return true;
+}
 
 // sanity check parameters.  should be called once before takeoff
 void AC_AttitudeControl_Sub::parameter_sanity_check()
