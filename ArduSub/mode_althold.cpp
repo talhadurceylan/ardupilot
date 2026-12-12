@@ -162,10 +162,9 @@ float ModeAlthold::torpedo_depth_pitch_cd()
     climb_rate_cmd_cms = constrain_float(climb_rate_cmd_cms, -sub.get_pilot_speed_dn(), g.pilot_speed_up);
 
     // forward speed through the water, zero without an estimate so the controller holds level pitch
-    float speed_ms = 0.0f;
-    Vector3f vel_ned;
-    if (ahrs.get_velocity_NED(vel_ned)) {
-        speed_ms = ahrs.get_rotation_body_to_ned().mul_transpose(vel_ned).x;
+    float speed_ms;
+    if (!attitude_control->get_forward_speed_ms(speed_ms)) {
+        speed_ms = 0.0f;
     }
 
     // time for the pitch to respond: the angle loop time constant plus the time to reach the
