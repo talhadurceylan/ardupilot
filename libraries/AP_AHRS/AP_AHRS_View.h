@@ -117,6 +117,10 @@ public:
         return ahrs.get_velocity_NED(vec);
     }
 
+    bool get_filter_status(nav_filter_status &status) const WARN_IF_UNUSED {
+        return ahrs.get_filter_status(status);
+    }
+
     bool get_relative_position_NED_home(Vector3f &vec) const WARN_IF_UNUSED {
         return ahrs.get_relative_position_NED_home(vec);
     }
