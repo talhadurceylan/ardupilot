@@ -47,6 +47,14 @@ const AP_Param::GroupInfo TorpedoDepth::var_info[] = {
     // @Path: ../libraries/AC_PID/AC_PID.cpp
     AP_SUBGROUPINFO(_pid_climb, "CLMB_", 5, TorpedoDepth, AC_PID),
 
+    // @Param: FWD_CRUISE
+    // @DisplayName: Torpedo GUIDED forward thrust
+    // @Description: Forward thrust used in GUIDED on the torpedo frame when a depth and heading target arrives and no thrust has been commanded. MAV_CMD_DO_CHANGE_SPEED (throttle) and SET_ATTITUDE_TARGET (thrust) change it while in GUIDED.
+    // @Range: 0 1
+    // @Increment: 0.01
+    // @User: Standard
+    AP_GROUPINFO("FWD_CRUISE", 6, TorpedoDepth, _fwd_cruise, 0.0f),
+
     AP_GROUPEND
 };
 
@@ -62,6 +70,13 @@ void TorpedoDepth::reset(float depth_m)
     _pid_climb.reset_I();
     _pid_climb.reset_filter();
     _pitch_limited = false;
+    _pilot_climb = false;
+}
+
+// set a new target depth, keeping the integrator
+void TorpedoDepth::set_target_depth_m(float depth_m)
+{
+    _target_depth_m = MAX(depth_m, _depth_min_m.get());
     _pilot_climb = false;
 }
 

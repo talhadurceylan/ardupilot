@@ -477,6 +477,18 @@ MAV_RESULT GCS_MAVLINK_Sub::handle_MAV_CMD_CONDITION_YAW(const mavlink_command_i
 
 MAV_RESULT GCS_MAVLINK_Sub::handle_MAV_CMD_DO_CHANGE_SPEED(const mavlink_command_int_t &packet)
 {
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    if (sub.is_torpedo_frame()) {
+        // no speed controller: only the throttle (param3, percent, -1 for no change) is used, in GUIDED
+        if (packet.param3 < 0.0f || sub.control_mode != Mode::Number::GUIDED) {
+            return MAV_RESULT_DENIED;
+        }
+        if (!sub.mode_guided.torpedo_set_forward(constrain_float(packet.param3 * 0.01f, 0.0f, 1.0f))) {
+            return MAV_RESULT_FAILED;
+        }
+        return MAV_RESULT_ACCEPTED;
+    }
+#endif
     if (!is_positive(packet.param2)) {
         // Target speed must be larger than zero
         return MAV_RESULT_DENIED;
@@ -572,6 +584,13 @@ void GCS_MAVLINK_Sub::handle_message(const mavlink_message_t &msg)
             sub.set_attitude_target_no_gps = {AP_HAL::millis(), packet};
         }
 
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+        if (sub.is_torpedo_frame()) {
+            handle_torpedo_attitude_target(packet);
+            break;
+        }
+#endif
+
         // ensure type_mask specifies to use attitude and thrust
         if ((packet.type_mask & ((1<<7)|(1<<6))) != 0) {
             break;
@@ -611,6 +630,13 @@ void GCS_MAVLINK_Sub::handle_message(const mavlink_message_t &msg)
                 packet.coordinate_frame != MAV_FRAME_BODY_FRD) {
             break;
         }
+
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+        if (sub.is_torpedo_frame()) {
+            handle_torpedo_position_target_local_ned(packet);
+            break;
+        }
+#endif
 
         bool pos_ignore      = packet.type_mask & MAVLINK_SET_POS_TYPE_MASK_POS_IGNORE;
         bool vel_ignore      = packet.type_mask & MAVLINK_SET_POS_TYPE_MASK_VEL_IGNORE;
@@ -891,3 +917,58 @@ uint8_t GCS_MAVLINK_Sub::send_available_mode(uint8_t index) const
 
     return mode_count;
 }
+
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+// torpedo frame, GUIDED: depth (z) and heading. x, y, velocity and acceleration must be ignored,
+// the torpedo steers by heading and holds depth by pitch
+void GCS_MAVLINK_Sub::handle_torpedo_position_target_local_ned(const mavlink_set_position_target_local_ned_t &packet)
+{
+    if (sub.control_mode != Mode::Number::GUIDED) {
+        return;
+    }
+    const uint16_t must_ignore = POSITION_TARGET_TYPEMASK_X_IGNORE | POSITION_TARGET_TYPEMASK_Y_IGNORE |
+                                 MAVLINK_SET_POS_TYPE_MASK_VEL_IGNORE | MAVLINK_SET_POS_TYPE_MASK_ACC_IGNORE;
+    if ((packet.type_mask & must_ignore) != must_ignore ||
+        (packet.type_mask & POSITION_TARGET_TYPEMASK_Z_IGNORE) != 0) {
+        return;
+    }
+
+    float depth_m = packet.z;
+    switch (packet.coordinate_frame) {
+    case MAV_FRAME_LOCAL_NED:
+        break;
+    case MAV_FRAME_LOCAL_OFFSET_NED:
+    case MAV_FRAME_BODY_NED:
+    case MAV_FRAME_BODY_FRD:
+    case MAV_FRAME_BODY_OFFSET_NED:
+        // z relative to the current depth
+        depth_m += -sub.inertial_nav.get_position_z_up_cm() * 0.01f;
+        break;
+    default:
+        return;
+    }
+
+    const bool use_heading = (packet.type_mask & MAVLINK_SET_POS_TYPE_MASK_YAW_IGNORE) == 0;
+    float heading_cd = degrees(packet.yaw) * 100.0f;
+    if (packet.coordinate_frame == MAV_FRAME_BODY_OFFSET_NED) {
+        heading_cd += sub.ahrs.yaw_sensor;
+    }
+    sub.mode_guided.torpedo_set_depth_heading(depth_m, use_heading, heading_cd);
+}
+
+// torpedo frame, GUIDED: pitch and heading from the attitude, roll is held level. The thrust
+// field is the forward thrust (-1 to 1) unless ignored
+void GCS_MAVLINK_Sub::handle_torpedo_attitude_target(const mavlink_set_attitude_target_t &packet)
+{
+    if (sub.control_mode != Mode::Number::GUIDED ||
+        (packet.type_mask & ATTITUDE_TARGET_TYPEMASK_ATTITUDE_IGNORE) != 0) {
+        return;
+    }
+    float roll_rad, pitch_rad, yaw_rad;
+    Quaternion(packet.q[0], packet.q[1], packet.q[2], packet.q[3]).to_euler(roll_rad, pitch_rad, yaw_rad);
+    sub.mode_guided.torpedo_set_pitch_heading(degrees(pitch_rad) * 100.0f, degrees(yaw_rad) * 100.0f);
+    if ((packet.type_mask & ATTITUDE_TARGET_TYPEMASK_THROTTLE_IGNORE) == 0) {
+        sub.mode_guided.torpedo_set_forward(packet.thrust);
+    }
+}
+#endif

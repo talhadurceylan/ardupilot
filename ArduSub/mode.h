@@ -12,6 +12,9 @@ enum GuidedSubMode {
     Guided_Velocity,
     Guided_PosVelAccel,
     Guided_Angle,
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    Guided_Torpedo,
+#endif
 };
 
 // Auto modes
@@ -87,6 +90,14 @@ protected:
 
     // helper functions
     bool is_disarmed_or_landed() const;
+
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    // depth hold by pitch on the torpedo frame: moves the target depth with the climb rate
+    // demand (cm/s, positive up) and returns the target pitch in centidegrees
+    float torpedo_depth_pitch_cd(float climb_rate_cmd_cms);
+    // current depth in metres, positive down
+    float torpedo_depth_m() const;
+#endif
 
     // functions to control landing
     // in modes that support landing
@@ -208,11 +219,6 @@ protected:
 
     void run_pre();
     void run_post();
-#if AP_MOTORS_FRAME_TORPEDO_ENABLED
-    // depth hold by pitch on the torpedo frame, returns the target pitch in centidegrees
-    float torpedo_depth_pitch_cd();
-    float torpedo_depth_m() const;
-#endif
 
     const char *name() const override { return "Depth Hold"; }
     const char *name4() const override { return "ALTH"; }
@@ -283,6 +289,14 @@ public:
     float get_auto_heading();
     void guided_limit_clear();
     void set_auto_yaw_mode(autopilot_yaw_mode yaw_mode);
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    // torpedo frame: hold the depth by pitch and steer to the heading
+    void torpedo_set_depth_heading(float depth_m, bool use_heading, float heading_cd);
+    // torpedo frame: pitch and heading directly, depth is not held
+    void torpedo_set_pitch_heading(float pitch_cd, float heading_cd);
+    // torpedo frame: forward thrust, -1 to 1
+    bool torpedo_set_forward(float forward);
+#endif
 
 protected:
 
@@ -302,6 +316,10 @@ private:
     void guided_vel_control_start();
     void guided_posvelaccel_control_start();
     void guided_angle_control_start();
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    void torpedo_control_start();
+    void torpedo_control_run();
+#endif
 };
 
 

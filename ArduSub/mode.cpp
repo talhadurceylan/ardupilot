@@ -298,3 +298,39 @@ GCS_Sub &Mode::gcs()
 {
     return sub.gcs();
 }
+
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+// current depth in metres, positive down
+float Mode::torpedo_depth_m() const
+{
+    return -inertial_nav.get_position_z_up_cm() * 0.01f;
+}
+
+// depth hold by pitch on the torpedo frame, returns the target pitch in centidegrees
+float Mode::torpedo_depth_pitch_cd(float climb_rate_cmd_cms)
+{
+    // forward speed through the water, zero without an estimate so the controller holds level pitch
+    float speed_ms;
+    if (!attitude_control->get_forward_speed_ms(speed_ms)) {
+        speed_ms = 0.0f;
+    }
+
+    // time for the pitch to respond: the angle loop time constant plus the time to reach the
+    // pitch rate limit at the acceleration limit
+    const float pitch_rate_max_rads = attitude_control->get_ang_vel_pitch_max_rads();
+    const float angle_p = attitude_control->get_angle_pitch_p().kP();
+    const float accel_max_radss = attitude_control->get_accel_pitch_max_radss();
+    float pitch_response_s = 0.0f;
+    if (is_positive(angle_p)) {
+        pitch_response_s += 1.0f / angle_p;
+    }
+    if (is_positive(accel_max_radss)) {
+        pitch_response_s += pitch_rate_max_rads / accel_max_radss;
+    }
+
+    const float pitch_rad = g2.torpedo_depth.update(climb_rate_cmd_cms * 0.01f, torpedo_depth_m(),
+                                                    inertial_nav.get_velocity_z_up_cms() * 0.01f,
+                                                    speed_ms, pitch_rate_max_rads, pitch_response_s, G_Dt);
+    return rad_to_cd(pitch_rad);
+}
+#endif

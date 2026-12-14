@@ -4,6 +4,7 @@
 
 #if AP_MOTORS_FRAME_TORPEDO_ENABLED
 
+#include <AP_Math/AP_Math.h>
 #include <AP_Param/AP_Param.h>
 #include <AC_PID/AC_PID.h>
 #include <AP_Logger/AP_Logger_config.h>
@@ -21,6 +22,9 @@ public:
     // set the target depth to the given depth and clear the integrator
     void reset(float depth_m);
 
+    // set a new target depth, keeping the integrator
+    void set_target_depth_m(float depth_m);
+
     // move the target depth with the climb rate demand and return the target pitch angle in radians
     // depth_m is positive down, climb rates are positive up, speed_ms is the forward speed
     // pitch_rate_max_rads is the attitude controller's pitch rate limit, 0 if unlimited, and
@@ -29,6 +33,9 @@ public:
                  float pitch_rate_max_rads, float pitch_response_s, float dt);
 
     float get_target_depth_m() const { return _target_depth_m; }
+
+    // default forward thrust in GUIDED, 0 to 1
+    float get_fwd_cruise() const { return constrain_float(_fwd_cruise, 0.0f, 1.0f); }
 
 #if HAL_LOGGING_ENABLED
     // bits of the TDPT Flags field
@@ -47,6 +54,7 @@ private:
     AP_Float _pitch_max_deg;
     AP_Float _depth_min_m;
     AP_Float _speed_min_ms;
+    AP_Float _fwd_cruise;
 
     // climb rate error to a climb rate correction in m/s
     AC_PID _pid_climb {

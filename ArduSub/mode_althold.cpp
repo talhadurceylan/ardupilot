@@ -81,7 +81,9 @@ void ModeAlthold::run_pre()
 #if AP_MOTORS_FRAME_TORPEDO_ENABLED
     if (sub.is_torpedo_frame()) {
         // depth is held by pitch, the pilot pitch input is not used
-        target_pitch = torpedo_depth_pitch_cd();
+        float climb_rate_cmd_cms = sub.get_pilot_desired_climb_rate(channel_throttle->get_control_in());
+        climb_rate_cmd_cms = constrain_float(climb_rate_cmd_cms, -sub.get_pilot_speed_dn(), g.pilot_speed_up);
+        target_pitch = torpedo_depth_pitch_cd(climb_rate_cmd_cms);
     }
 #endif
 
@@ -147,42 +149,3 @@ void ModeAlthold::control_depth() {
     position_control->D_set_pos_target_from_climb_rate_cms(target_climb_rate_cms);
     position_control->D_update_controller();
 }
-
-#if AP_MOTORS_FRAME_TORPEDO_ENABLED
-// current depth in metres, positive down
-float ModeAlthold::torpedo_depth_m() const
-{
-    return -inertial_nav.get_position_z_up_cm() * 0.01f;
-}
-
-// depth hold by pitch on the torpedo frame, returns the target pitch in centidegrees
-float ModeAlthold::torpedo_depth_pitch_cd()
-{
-    float climb_rate_cmd_cms = sub.get_pilot_desired_climb_rate(channel_throttle->get_control_in());
-    climb_rate_cmd_cms = constrain_float(climb_rate_cmd_cms, -sub.get_pilot_speed_dn(), g.pilot_speed_up);
-
-    // forward speed through the water, zero without an estimate so the controller holds level pitch
-    float speed_ms;
-    if (!attitude_control->get_forward_speed_ms(speed_ms)) {
-        speed_ms = 0.0f;
-    }
-
-    // time for the pitch to respond: the angle loop time constant plus the time to reach the
-    // pitch rate limit at the acceleration limit
-    const float pitch_rate_max_rads = attitude_control->get_ang_vel_pitch_max_rads();
-    const float angle_p = attitude_control->get_angle_pitch_p().kP();
-    const float accel_max_radss = attitude_control->get_accel_pitch_max_radss();
-    float pitch_response_s = 0.0f;
-    if (is_positive(angle_p)) {
-        pitch_response_s += 1.0f / angle_p;
-    }
-    if (is_positive(accel_max_radss)) {
-        pitch_response_s += pitch_rate_max_rads / accel_max_radss;
-    }
-
-    const float pitch_rad = g2.torpedo_depth.update(climb_rate_cmd_cms * 0.01f, torpedo_depth_m(),
-                                                    inertial_nav.get_velocity_z_up_cms() * 0.01f,
-                                                    speed_ms, pitch_rate_max_rads, pitch_response_s, G_Dt);
-    return rad_to_cd(pitch_rad);
-}
-#endif

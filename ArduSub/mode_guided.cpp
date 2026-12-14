@@ -21,6 +21,20 @@ struct {
     float climb_rate_cms;
 } static guided_angle_state = {0,0.0f, 0.0f, 0.0f, 0.0f};
 
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+#define GUIDED_TORPEDO_TIMEOUT_MS   3000    // torpedo stops thrust and levels after 3 seconds with no new targets
+
+// targets for Guided_Torpedo mode
+struct {
+    uint32_t update_time_ms;
+    bool hold_depth;    // true: depth held by pitch, false: pitch_cd used directly
+    bool forward_set;   // forward thrust commanded since the last start or timeout
+    float pitch_cd;
+    float heading_cd;
+    float forward;
+} static guided_torpedo_state;
+#endif
+
 struct Guided_Limit {
     uint32_t timeout_ms;  // timeout (in seconds) from the time that guided is invoked
     float alt_min_cm;   // lower altitude limit in cm above home (0 = no limit)
@@ -36,6 +50,14 @@ bool ModeGuided::init(bool ignore_checks)
     if (!sub.position_ok() && !ignore_checks) {
         return false;
     }
+
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    if (sub.is_torpedo_frame()) {
+        // no lateral or vertical thrust: hold depth and heading without thrust until a target arrives
+        torpedo_control_start();
+        return true;
+    }
+#endif
 
     // start in position control mode
     guided_pos_control_start();
@@ -174,6 +196,13 @@ void ModeGuided::guided_angle_control_start()
 // else return false if the waypoint is outside the fence
 bool ModeGuided::guided_set_destination(const Vector3f& destination)
 {
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    if (sub.is_torpedo_frame()) {
+        // position, velocity and angle-with-climb-rate targets need thrust the torpedo does not have
+        return false;
+    }
+#endif
+
 #if AP_FENCE_ENABLED
     // reject destination if outside the fence
     const Location dest_loc(destination, Location::AltFrame::ABOVE_ORIGIN);
@@ -205,6 +234,13 @@ bool ModeGuided::guided_set_destination(const Vector3f& destination)
 // or if the fence is enabled and guided waypoint is outside the fence
 bool ModeGuided::guided_set_destination(const Location& dest_loc)
 {
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    if (sub.is_torpedo_frame()) {
+        // position, velocity and angle-with-climb-rate targets need thrust the torpedo does not have
+        return false;
+    }
+#endif
+
 #if AP_FENCE_ENABLED
     // reject destination outside the fence.
     // Note: there is a danger that a target specified as a terrain altitude might not be checked if the conversion to alt-above-home fails
@@ -240,6 +276,13 @@ bool ModeGuided::guided_set_destination(const Location& dest_loc)
 // else return false if the waypoint is outside the fence
 bool ModeGuided::guided_set_destination(const Vector3f& destination, bool use_yaw, float yaw_cd, bool use_yaw_rate, float yaw_rate_cds, bool relative_yaw)
 {
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    if (sub.is_torpedo_frame()) {
+        // position, velocity and angle-with-climb-rate targets need thrust the torpedo does not have
+        return false;
+    }
+#endif
+
 #if AP_FENCE_ENABLED
     // reject destination if outside the fence
     const Location dest_loc(destination, Location::AltFrame::ABOVE_ORIGIN);
@@ -274,6 +317,13 @@ bool ModeGuided::guided_set_destination(const Vector3f& destination, bool use_ya
 // guided_set_velocity - sets guided mode's target velocity
 void ModeGuided::guided_set_velocity(const Vector3f& velocity)
 {
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    if (sub.is_torpedo_frame()) {
+        // position, velocity and angle-with-climb-rate targets need thrust the torpedo does not have
+        return;
+    }
+#endif
+
     // check we are in velocity control mode
     if (sub.guided_mode != Guided_Velocity) {
         guided_vel_control_start();
@@ -288,6 +338,13 @@ void ModeGuided::guided_set_velocity(const Vector3f& velocity)
 // guided_set_velocity - sets guided mode's target velocity
 void ModeGuided::guided_set_velocity(const Vector3f& velocity, bool use_yaw, float yaw_cd, bool use_yaw_rate, float yaw_rate_cds, bool relative_yaw)
 {
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    if (sub.is_torpedo_frame()) {
+        // position, velocity and angle-with-climb-rate targets need thrust the torpedo does not have
+        return;
+    }
+#endif
+
    // check we are in velocity control mode
     if (sub.guided_mode != Guided_Velocity) {
         guided_vel_control_start();
@@ -306,6 +363,13 @@ void ModeGuided::guided_set_velocity(const Vector3f& velocity, bool use_yaw, flo
 // set guided mode posvelaccel target
 bool ModeGuided::guided_set_posvelaccel(const Vector3f& destination, const Vector3f& velocity, const Vector3f& accel)
 {
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    if (sub.is_torpedo_frame()) {
+        // position, velocity and angle-with-climb-rate targets need thrust the torpedo does not have
+        return false;
+    }
+#endif
+
 #if AP_FENCE_ENABLED
     // reject destination if outside the fence
     const Location dest_loc(destination, Location::AltFrame::ABOVE_ORIGIN);
@@ -342,6 +406,13 @@ bool ModeGuided::guided_set_posvelaccel(const Vector3f& destination, const Vecto
 // set guided mode posvelaccel target
 bool ModeGuided::guided_set_posvelaccel(const Vector3f& destination, const Vector3f& velocity, const Vector3f& accel, bool use_yaw, float yaw_cd, bool use_yaw_rate, float yaw_rate_cds, bool relative_yaw)
 {
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    if (sub.is_torpedo_frame()) {
+        // position, velocity and angle-with-climb-rate targets need thrust the torpedo does not have
+        return false;
+    }
+#endif
+
     #if AP_FENCE_ENABLED
     // reject destination if outside the fence
     const Location dest_loc(destination, Location::AltFrame::ABOVE_ORIGIN);
@@ -382,6 +453,13 @@ bool ModeGuided::guided_set_posvelaccel(const Vector3f& destination, const Vecto
 // set guided mode angle target
 void ModeGuided::guided_set_angle(const Quaternion &q, float climb_rate_cms)
 {
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    if (sub.is_torpedo_frame()) {
+        // position, velocity and angle-with-climb-rate targets need thrust the torpedo does not have
+        return;
+    }
+#endif
+
     // check we are in angle control mode
     if (sub.guided_mode != Guided_Angle) {
         guided_angle_control_start();
@@ -461,6 +539,12 @@ void ModeGuided::run()
         // run angle controller
         guided_angle_control_run();
         break;
+
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    case Guided_Torpedo:
+        torpedo_control_run();
+        break;
+#endif
     }
 }
 
@@ -730,6 +814,106 @@ void ModeGuided::guided_angle_control_run()
     position_control->D_set_pos_target_from_climb_rate_cms(climb_rate_cms);
     position_control->D_update_controller();
 }
+
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+// start holding the current depth and heading with no forward thrust
+void ModeGuided::torpedo_control_start()
+{
+    sub.guided_mode = Guided_Torpedo;
+
+    g2.torpedo_depth.reset(torpedo_depth_m());
+    guided_torpedo_state.update_time_ms = AP_HAL::millis();
+    guided_torpedo_state.hold_depth = true;
+    guided_torpedo_state.forward_set = false;
+    guided_torpedo_state.pitch_cd = 0.0f;
+    guided_torpedo_state.heading_cd = ahrs.yaw_sensor;
+    guided_torpedo_state.forward = 0.0f;
+}
+
+// hold the depth by pitch and steer to the heading, the forward thrust is TORP_FWD_CRUISE
+// unless a thrust has been commanded
+void ModeGuided::torpedo_set_depth_heading(float depth_m, bool use_heading, float heading_cd)
+{
+    if (sub.guided_mode != Guided_Torpedo) {
+        torpedo_control_start();
+    }
+    if (!guided_torpedo_state.hold_depth) {
+        // coming from a pitch target: start the depth controller from the current state
+        g2.torpedo_depth.reset(torpedo_depth_m());
+        guided_torpedo_state.hold_depth = true;
+    }
+    g2.torpedo_depth.set_target_depth_m(depth_m);
+    if (use_heading) {
+        guided_torpedo_state.heading_cd = wrap_360_cd(heading_cd);
+    }
+    if (!guided_torpedo_state.forward_set) {
+        guided_torpedo_state.forward = g2.torpedo_depth.get_fwd_cruise();
+    }
+    guided_torpedo_state.update_time_ms = AP_HAL::millis();
+}
+
+// pitch and heading directly, the depth is not held
+void ModeGuided::torpedo_set_pitch_heading(float pitch_cd, float heading_cd)
+{
+    if (sub.guided_mode != Guided_Torpedo) {
+        torpedo_control_start();
+    }
+    guided_torpedo_state.hold_depth = false;
+    guided_torpedo_state.pitch_cd = pitch_cd;
+    guided_torpedo_state.heading_cd = wrap_360_cd(heading_cd);
+    guided_torpedo_state.update_time_ms = AP_HAL::millis();
+}
+
+// forward thrust, -1 to 1, kept until the next start or timeout
+bool ModeGuided::torpedo_set_forward(float forward)
+{
+    if (sub.guided_mode != Guided_Torpedo) {
+        return false;
+    }
+    guided_torpedo_state.forward = constrain_float(forward, -1.0f, 1.0f);
+    guided_torpedo_state.forward_set = true;
+    guided_torpedo_state.update_time_ms = AP_HAL::millis();
+    return true;
+}
+
+// torpedo frame: roll level, pitch from the depth controller or the pitch target, heading target,
+// forward thrust. Without new targets for GUIDED_TORPEDO_TIMEOUT_MS the thrust stops and the
+// pitch levels, a positively buoyant vehicle then rises to the surface.
+void ModeGuided::torpedo_control_run()
+{
+    if (!motors.armed()) {
+        motors.set_desired_spool_state(AP_Motors::DesiredSpoolState::GROUND_IDLE);
+        attitude_control->set_throttle_out(NEUTRAL_THROTTLE,true,g.throttle_filt);
+        attitude_control->relax_attitude_controllers();
+        g2.torpedo_depth.reset(torpedo_depth_m());
+        motors.set_forward(0.0f);
+        motors.set_lateral(0.0f);
+        return;
+    }
+
+    if (AP_HAL::millis() - guided_torpedo_state.update_time_ms > GUIDED_TORPEDO_TIMEOUT_MS) {
+        guided_torpedo_state.hold_depth = false;
+        guided_torpedo_state.pitch_cd = 0.0f;
+        guided_torpedo_state.forward = 0.0f;
+        guided_torpedo_state.forward_set = false;
+    }
+
+    motors.set_desired_spool_state(AP_Motors::DesiredSpoolState::THROTTLE_UNLIMITED);
+
+    float pitch_cd;
+    if (guided_torpedo_state.hold_depth) {
+        pitch_cd = torpedo_depth_pitch_cd(0.0f);
+    } else {
+        const float angle_max = attitude_control->lean_angle_max_cd();
+        pitch_cd = constrain_float(guided_torpedo_state.pitch_cd, -angle_max, angle_max);
+    }
+
+    attitude_control->input_euler_angle_roll_pitch_yaw_cd(0.0f, pitch_cd, guided_torpedo_state.heading_cd, true);
+
+    motors.set_forward(guided_torpedo_state.forward);
+    motors.set_lateral(0.0f);
+}
+#endif
 
 // Guided Limit code
 
