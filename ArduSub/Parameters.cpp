@@ -778,6 +778,15 @@ const AP_Param::GroupInfo ParametersG2::var_info[] = {
     AP_SUBGROUPINFO(torpedo_depth, "TORP_", 25, ParametersG2, TorpedoDepth),
 #endif
 
+    // @Param: FS_DEPTH_TIMEOUT
+    // @DisplayName: Depth sensor failsafe timeout
+    // @Description: Time the depth sensor must stay unhealthy before the depth sensor failsafe switches depth controlled modes to MANUAL. The sensor is unhealthy after 0.5 seconds without data. Until the failsafe triggers the vehicle keeps its mode and uses the EKF depth estimate, which drifts without the sensor. 0 triggers as soon as the sensor is unhealthy.
+    // @Units: s
+    // @Range: 0 5
+    // @Increment: 0.1
+    // @User: Advanced
+    AP_GROUPINFO("FS_DEPTH_TIMEOUT", 26, ParametersG2, failsafe_depth_timeout, 0),
+
     AP_GROUPEND
 };
 

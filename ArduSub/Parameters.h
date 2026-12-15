@@ -415,6 +415,8 @@ public:
 #if AP_MOTORS_FRAME_TORPEDO_ENABLED
     TorpedoDepth torpedo_depth;
 #endif
+
+    AP_Float failsafe_depth_timeout;
 };
 
 extern const AP_Param::Info        var_info[];

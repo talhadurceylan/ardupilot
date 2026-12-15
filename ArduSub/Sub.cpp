@@ -396,7 +396,7 @@ bool Sub::control_check_barometer()
     if (!ap.depth_sensor_present) { // can't hold depth without a depth sensor
         gcs().send_text(MAV_SEVERITY_WARNING, "Depth sensor is not connected.");
         return false;
-    } else if (failsafe.sensor_health) {
+    } else if (failsafe.sensor_health || failsafe.depth_gap) {
         gcs().send_text(MAV_SEVERITY_WARNING, "Depth sensor error.");
         return false;
     }

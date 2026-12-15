@@ -225,6 +225,7 @@ private:
         uint32_t terrain_last_failure_ms;   // the most recent time terrain data access failed
         uint32_t last_crash_warn_ms; // last time a crash warning was sent to gcs
         uint32_t last_ekf_warn_ms; // last time an ekf warning was sent to gcs
+        uint32_t last_depth_healthy_ms; // last time the depth sensor was healthy
 #if AP_SUB_RC_ENABLED
         int8_t radio_counter;            // number of iterations with throttle below throttle_fs_value
         uint8_t radio               : 1; // A status flag for the radio failsafe
@@ -238,6 +239,7 @@ private:
         uint8_t internal_pressure    : 1; // true if internal pressure is over threshold
         uint8_t internal_temperature : 1; // true if temperature is over threshold
         uint8_t crash                : 1; // true if we are crashed
+        uint8_t depth_gap            : 1; // true if the depth sensor is unhealthy, set before sensor_health if FS_DEPTH_TIMEOUT is used
         uint8_t sensor_health        : 1; // true if at least one sensor has triggered a failsafe (currently only used for depth in depth enabled modes)
     } failsafe;
 

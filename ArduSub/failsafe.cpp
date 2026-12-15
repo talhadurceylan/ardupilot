@@ -70,8 +70,15 @@ void Sub::failsafe_sensors_check()
         return;
     }
 
+    const uint32_t tnow = AP_HAL::millis();
+
     // We need a depth sensor to do any sort of auto z control
     if (sensor_health.depth) {
+        failsafe.last_depth_healthy_ms = tnow;
+        if (failsafe.depth_gap) {
+            failsafe.depth_gap = false;
+            gcs().send_text(MAV_SEVERITY_INFO, "Depth sensor recovered");
+        }
         if (failsafe.sensor_health) {
             LOGGER_WRITE_ERROR(LogErrorSubsystem::FAILSAFE_SENSORS, LogErrorCode::ERROR_RESOLVED);
             failsafe.sensor_health = false;
@@ -81,6 +88,16 @@ void Sub::failsafe_sensors_check()
 
     // only report once
     if (failsafe.sensor_health) {
+        return;
+    }
+
+    // keep the mode on the EKF depth estimate through a short loss of the sensor
+    const uint32_t timeout_ms = uint32_t(constrain_float(g2.failsafe_depth_timeout, 0.0f, 60.0f) * 1000.0f);
+    if (tnow - failsafe.last_depth_healthy_ms < timeout_ms) {
+        if (!failsafe.depth_gap) {
+            failsafe.depth_gap = true;
+            gcs().send_text(MAV_SEVERITY_WARNING, "Depth sensor lost, using EKF");
+        }
         return;
     }
 
