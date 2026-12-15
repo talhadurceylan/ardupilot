@@ -943,7 +943,21 @@ void AP_Baro::update(void)
         _primary = _primary_baro;
     } else {
         _primary = 0;
+#if APM_BUILD_TYPE(APM_BUILD_ArduSub)
+        // an air pressure sensor inside the hull must not replace a water pressure sensor, the EKF
+        // would take it for the surface. Stay on the unhealthy sensor if there is no other one.
+        const bool need_water = _primary_baro >= 0 && _primary_baro < _num_sensors &&
+                                sensors[_primary_baro].type == BARO_TYPE_WATER;
+        if (need_water) {
+            _primary = _primary_baro;
+        }
+#endif
         for (uint8_t i=0; i<_num_sensors; i++) {
+#if APM_BUILD_TYPE(APM_BUILD_ArduSub)
+            if (need_water && sensors[i].type != BARO_TYPE_WATER) {
+                continue;
+            }
+#endif
             if (healthy(i)) {
                 _primary = i;
                 break;
