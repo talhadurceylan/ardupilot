@@ -43,7 +43,7 @@ const AP_Param::GroupInfo TorpedoDepth::var_info[] = {
     // @User: Standard
     AP_GROUPINFO("SPD_MIN", 4, TorpedoDepth, _speed_min_ms, 0.5f),
 
-    // @Param: CLMB_
+    // @Group: CLMB_
     // @Path: ../libraries/AC_PID/AC_PID.cpp
     AP_SUBGROUPINFO(_pid_climb, "CLMB_", 5, TorpedoDepth, AC_PID),
 
@@ -86,10 +86,11 @@ float TorpedoDepth::update(float climb_rate_cmd_ms, float depth_m, float climb_r
 {
     const float pitch_max = radians(constrain_float(_pitch_max_deg, 5.0f, 45.0f));
     // reduce nose up authority close to the surface so the vehicle does not breach
-    const float pitch_up_max = pitch_max * constrain_float(depth_m / (2.0f * _depth_min_m), 0.0f, 1.0f);
+    const float pitch_up_max = pitch_max * constrain_float(depth_m / (2.0f * MAX(_depth_min_m, 0.1f)), 0.0f, 1.0f);
 
-    const bool low_speed = speed_ms < _speed_min_ms;
-    const float speed = MAX(speed_ms, _speed_min_ms.get());
+    const float speed_min = MAX(_speed_min_ms, 0.05f);
+    const bool low_speed = speed_ms < speed_min;
+    const float speed = MAX(speed_ms, speed_min);
     const float climb_max = speed * sinf(pitch_max);
 
     float climb_target;
