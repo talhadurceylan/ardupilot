@@ -4,7 +4,7 @@
 
 #define TORPEDO_SAFETY_POWER_ON_MS   60000  // thrust locked for this long after power on or a reset
 #define TORPEDO_SAFETY_WARNING_MS    10000  // audible warning before the vehicle can be started
-#define TORPEDO_SAFETY_COMPANION_MS   3000  // mission ends after this long without a GUIDED target
+#define TORPEDO_SAFETY_FIELD_MS       1000  // time outside the field limits that ends the mission
 
 void TorpedoSafety::update()
 {
@@ -13,8 +13,8 @@ void TorpedoSafety::update()
     if (!initialised) {
         initialised = true;
         enabled = sub.g2.torpedo_safety_enable != 0 && sub.is_torpedo_frame();
-        if (enabled && hal.util->was_watchdog_armed()) {
-            // not a power cycle: the mission must not start again
+        if (enabled && hal.util->was_watchdog_reset()) {
+            // not a power cycle. Also when disarmed, a finished mission must stay locked
             set_state(State::ENDED, Reason::WATCHDOG);
         } else if (enabled) {
             set_state(State::SAFE, Reason::BOOT);
@@ -30,23 +30,9 @@ void TorpedoSafety::update()
         update_locked(now_ms);
         break;
 
-    case State::ACTIVE: {
-        if (!sub.motors.armed()) {
-            end_mission(Reason::DISARMED);
-            break;
-        }
-        if (sub.control_mode != Mode::Number::GUIDED) {
-            end_mission(Reason::MODE_CHANGED);
-            break;
-        }
-        // targets from before the start do not count, the companion has the full time to send the first
-        const uint32_t since_target_ms = now_ms - sub.mode_guided.torpedo_last_target_ms();
-        const uint32_t since_start_ms = now_ms - state_ms;
-        if (MIN(since_target_ms, since_start_ms) > TORPEDO_SAFETY_COMPANION_MS) {
-            end_mission(Reason::COMPANION_LOST);
-        }
+    case State::ACTIVE:
+        update_active(now_ms);
         break;
-    }
 
     case State::ENDED:
         break;
@@ -57,14 +43,19 @@ void TorpedoSafety::update()
 void TorpedoSafety::update_locked(uint32_t now_ms)
 {
     if (state == State::READY && sub.motors.armed()) {
+        start_position_valid = false;
+        start_heading_rad = sub.ahrs.get_yaw_rad();
+        inside_field_ms = now_ms;
         set_state(State::ACTIVE, Reason::STARTED);
         return;
     }
 
-    if (!sub.ap.pre_arm_check) {
+    // any detection counts here, waiting costs nothing before the mission
+    const bool leak = is_positive(sub.g2.torpedo_fs_leak_s) && sub.leak_detector.get_status();
+    if (!sub.ap.pre_arm_check || leak) {
         warning = false;
         if (state == State::READY) {
-            set_state(State::SAFE, Reason::CHECKS_FAILED);
+            set_state(State::SAFE, leak ? Reason::LEAK : Reason::CHECKS_FAILED);
         }
         return;
     }
@@ -90,6 +81,68 @@ void TorpedoSafety::update_locked(uint32_t now_ms)
     }
 }
 
+void TorpedoSafety::update_active(uint32_t now_ms)
+{
+    if (!sub.motors.armed()) {
+        end_mission(Reason::DISARMED);
+    } else if (leak_confirmed()) {
+        end_mission(Reason::LEAK);
+    } else if (sub.control_mode != Mode::Number::GUIDED) {
+        end_mission(Reason::MODE_CHANGED);
+    } else if (sub.mode_guided.torpedo_target_timeout(state_ms)) {
+        // targets from before the start do not count, the companion has the full time to send the first
+        end_mission(Reason::COMPANION_LOST);
+    } else if (time_limit_reached(now_ms)) {
+        end_mission(Reason::TIME_LIMIT);
+    } else if (field_limit_exceeded(now_ms)) {
+        end_mission(Reason::FIELD_LIMIT);
+    }
+}
+
+bool TorpedoSafety::leak_confirmed() const
+{
+    const float limit_s = sub.g2.torpedo_fs_leak_s;
+    return is_positive(limit_s) && sub.leak_detector.get_detect_duration_ms() >= limit_s * 1000.0f;
+}
+
+bool TorpedoSafety::time_limit_reached(uint32_t now_ms) const
+{
+    const float limit_s = sub.g2.torpedo_fs_time_s;
+    return is_positive(limit_s) && now_ms - state_ms >= limit_s * 1000.0f;
+}
+
+// true after TORPEDO_SAFETY_FIELD_MS outside the limits. Without a position there is nothing to
+// compare, and the mission goes on.
+bool TorpedoSafety::field_limit_exceeded(uint32_t now_ms)
+{
+    Vector2f position_ne_m;
+    if (!sub.position_ok() || !sub.ahrs.get_relative_position_NE_origin_float(position_ne_m)) {
+        inside_field_ms = now_ms;
+        return false;
+    }
+    if (!start_position_valid) {
+        // the first position of the mission
+        start_position_valid = true;
+        start_position_ne_m = position_ne_m;
+    }
+
+    // x ahead of and y to the right of the start
+    Vector2f offset_m = position_ne_m - start_position_ne_m;
+    offset_m.rotate(-start_heading_rad);
+
+    const float fwd_m = sub.g2.torpedo_fs_fwd_m;
+    const float back_m = sub.g2.torpedo_fs_back_m;
+    const float side_m = sub.g2.torpedo_fs_side_m;
+    const bool outside = (is_positive(fwd_m) && offset_m.x > fwd_m) ||
+                         (is_positive(back_m) && offset_m.x < -back_m) ||
+                         (is_positive(side_m) && fabsf(offset_m.y) > side_m);
+    if (!outside) {
+        inside_field_ms = now_ms;
+        return false;
+    }
+    return now_ms - inside_field_ms >= TORPEDO_SAFETY_FIELD_MS;
+}
+
 void TorpedoSafety::end_mission(Reason reason)
 {
     // lock first so that nothing can arm in between
@@ -103,7 +156,8 @@ void TorpedoSafety::set_state(State new_state, Reason reason)
 {
     static const char *state_names[] { "SAFE", "READY", "ACTIVE", "ENDED" };
     static const char *reason_names[] { "boot", "checks passed", "checks failed", "reset", "started",
-                                        "disarmed", "companion lost", "mode changed", "watchdog" };
+                                        "disarmed", "companion lost", "mode changed", "watchdog",
+                                        "leak", "time limit", "field limit" };
 
     state = new_state;
     state_ms = AP_HAL::millis();
@@ -115,11 +169,11 @@ void TorpedoSafety::set_state(State new_state, Reason reason)
     // @Description: Torpedo mission safety state changes
     // @Field: TimeUS: Time since system startup
     // @Field: St: State entered, 0:SAFE 1:READY 2:ACTIVE 3:ENDED
-    // @Field: Rsn: Reason, 0:boot 1:checks passed 2:checks failed 3:reset 4:started 5:disarmed 6:companion lost 7:mode changed 8:watchdog
-    AP::logger().WriteCritical("TSAF", "TimeUS,St,Rsn", "QBB",
-                               AP_HAL::micros64(),
-                               uint8_t(state),
-                               uint8_t(reason));
+    // @Field: Rsn: Reason, 0:boot 1:checks passed 2:checks failed 3:reset 4:started 5:disarmed 6:companion lost 7:mode changed 8:watchdog 9:leak 10:time limit 11:field limit
+    AP::logger().Write("TSAF", "TimeUS,St,Rsn", "QBB",
+                       AP_HAL::micros64(),
+                       uint8_t(state),
+                       uint8_t(reason));
 #endif
 }
 

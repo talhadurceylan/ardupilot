@@ -5,6 +5,7 @@
 #if AP_MOTORS_FRAME_TORPEDO_ENABLED
 
 #include <AP_HAL/AP_HAL_Boards.h>
+#include <AP_Math/AP_Math.h>
 #include <GCS_MAVLink/GCS_MAVLink.h>
 #include <AP_Logger/AP_Logger_config.h>
 
@@ -33,6 +34,9 @@ public:
         COMPANION_LOST = 6,
         MODE_CHANGED   = 7,
         WATCHDOG       = 8,
+        LEAK           = 9,
+        TIME_LIMIT     = 10,
+        FIELD_LIMIT    = 11,
     };
 
     // run the state machine, called at 50Hz
@@ -57,6 +61,10 @@ private:
     void set_state(State new_state, Reason reason);
     void end_mission(Reason reason);
     void update_locked(uint32_t now_ms);
+    void update_active(uint32_t now_ms);
+    bool leak_confirmed() const;
+    bool time_limit_reached(uint32_t now_ms) const;
+    bool field_limit_exceeded(uint32_t now_ms);
 
     bool initialised;
     bool enabled;           // TORP_SAFETY at boot
@@ -66,6 +74,12 @@ private:
     bool warning;           // audible warning is running
     uint32_t warning_start_ms;
     uint32_t last_beep_ms;
+
+    // field limits
+    bool start_position_valid;
+    Vector2f start_position_ne_m;
+    float start_heading_rad;
+    uint32_t inside_field_ms;   // last time the vehicle was inside the limits or had no position
 };
 
 #endif  // AP_MOTORS_FRAME_TORPEDO_ENABLED

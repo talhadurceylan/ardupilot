@@ -22,8 +22,6 @@ struct {
 } static guided_angle_state = {0,0.0f, 0.0f, 0.0f, 0.0f};
 
 #if AP_MOTORS_FRAME_TORPEDO_ENABLED
-#define GUIDED_TORPEDO_TIMEOUT_MS   3000    // torpedo stops thrust and levels after 3 seconds with no new targets
-
 // targets for Guided_Torpedo mode
 struct {
     uint32_t update_time_ms;
@@ -876,13 +874,18 @@ bool ModeGuided::torpedo_set_forward(float forward)
     return true;
 }
 
-uint32_t ModeGuided::torpedo_last_target_ms() const
+bool ModeGuided::torpedo_target_timeout(uint32_t since_ms) const
 {
-    return guided_torpedo_state.update_time_ms;
+    const uint32_t timeout_ms = uint32_t(constrain_float(g2.failsafe_guided_timeout, 0.0f, 60.0f) * 1000.0f);
+    if (timeout_ms == 0) {
+        return false;
+    }
+    const uint32_t now_ms = AP_HAL::millis();
+    return MIN(now_ms - guided_torpedo_state.update_time_ms, now_ms - since_ms) > timeout_ms;
 }
 
 // torpedo frame: roll level, pitch from the depth controller or the pitch target, heading target,
-// forward thrust. Without new targets for GUIDED_TORPEDO_TIMEOUT_MS the thrust stops and the
+// forward thrust. Without new targets for FS_GUID_TIMEOUT the thrust stops and the
 // pitch levels, a positively buoyant vehicle then rises to the surface.
 void ModeGuided::torpedo_control_run()
 {
@@ -891,12 +894,13 @@ void ModeGuided::torpedo_control_run()
         attitude_control->set_throttle_out(NEUTRAL_THROTTLE,true,g.throttle_filt);
         attitude_control->relax_attitude_controllers();
         g2.torpedo_depth.reset(torpedo_depth_m());
+        guided_torpedo_state.heading_cd = ahrs.yaw_sensor;
         motors.set_forward(0.0f);
         motors.set_lateral(0.0f);
         return;
     }
 
-    if (AP_HAL::millis() - guided_torpedo_state.update_time_ms > GUIDED_TORPEDO_TIMEOUT_MS) {
+    if (torpedo_target_timeout(guided_torpedo_state.update_time_ms)) {
         guided_torpedo_state.hold_depth = false;
         guided_torpedo_state.pitch_cd = 0.0f;
         guided_torpedo_state.forward = 0.0f;

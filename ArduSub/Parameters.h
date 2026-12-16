@@ -420,6 +420,12 @@ public:
 
 #if AP_MOTORS_FRAME_TORPEDO_ENABLED
     AP_Int8 torpedo_safety_enable;
+    AP_Float failsafe_guided_timeout;
+    AP_Float torpedo_fs_leak_s;
+    AP_Float torpedo_fs_time_s;
+    AP_Float torpedo_fs_fwd_m;
+    AP_Float torpedo_fs_back_m;
+    AP_Float torpedo_fs_side_m;
 #endif
 };
 

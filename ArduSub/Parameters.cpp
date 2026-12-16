@@ -795,6 +795,60 @@ const AP_Param::GroupInfo ParametersG2::var_info[] = {
     // @RebootRequired: True
     // @User: Standard
     AP_GROUPINFO("TORP_SAFETY", 27, ParametersG2, torpedo_safety_enable, 0),
+
+    // @Param: FS_GUID_TIMEOUT
+    // @DisplayName: Torpedo GUIDED target timeout
+    // @Description: On the torpedo frame, time without a new GUIDED target or thrust command after which the thrust stops and the pitch levels. With TORP_SAFETY enabled this ends the mission. 0 disables the timeout: the vehicle then keeps the last target and thrust when the sender stops.
+    // @Units: s
+    // @Range: 0 10
+    // @Increment: 0.1
+    // @User: Standard
+    AP_GROUPINFO("FS_GUID_TIMEOUT", 28, ParametersG2, failsafe_guided_timeout, 3.0f),
+
+    // @Param: TORP_FS_LEAK
+    // @DisplayName: Torpedo leak failsafe time
+    // @Description: With TORP_SAFETY enabled, a leak sensor that detects water for this long without a break ends the mission. A leak before the mission keeps the vehicle from getting ready. 0 disables both. The warning of FS_LEAK_ENABLE does not depend on this.
+    // @Units: s
+    // @Range: 0 10
+    // @Increment: 0.1
+    // @User: Standard
+    AP_GROUPINFO("TORP_FS_LEAK", 29, ParametersG2, torpedo_fs_leak_s, 1.0f),
+
+    // @Param: TORP_FS_TIME
+    // @DisplayName: Torpedo mission time limit
+    // @Description: With TORP_SAFETY enabled, the mission ends this long after the start. Leave enough time to rise to the surface within the time allowed for the mission. 0 disables the limit.
+    // @Units: s
+    // @Range: 0 600
+    // @Increment: 1
+    // @User: Standard
+    AP_GROUPINFO("TORP_FS_TIME", 30, ParametersG2, torpedo_fs_time_s, 150.0f),
+
+    // @Param: TORP_FS_FWD
+    // @DisplayName: Torpedo field limit ahead of the start
+    // @Description: With TORP_SAFETY enabled, the mission ends when the vehicle is further than this ahead of the start position for 1 second. Directions are relative to the heading at the start. Not checked without a valid position. 0 disables this limit.
+    // @Units: m
+    // @Range: 0 500
+    // @Increment: 1
+    // @User: Standard
+    AP_GROUPINFO("TORP_FS_FWD", 31, ParametersG2, torpedo_fs_fwd_m, 0.0f),
+
+    // @Param: TORP_FS_BACK
+    // @DisplayName: Torpedo field limit behind the start
+    // @Description: With TORP_SAFETY enabled, the mission ends when the vehicle is further than this behind the start position for 1 second. Directions are relative to the heading at the start. Not checked without a valid position. 0 disables this limit.
+    // @Units: m
+    // @Range: 0 500
+    // @Increment: 1
+    // @User: Standard
+    AP_GROUPINFO("TORP_FS_BACK", 32, ParametersG2, torpedo_fs_back_m, 0.0f),
+
+    // @Param: TORP_FS_SIDE
+    // @DisplayName: Torpedo field limit to either side of the start
+    // @Description: With TORP_SAFETY enabled, the mission ends when the vehicle is further than this to either side of the start position for 1 second. Directions are relative to the heading at the start. Not checked without a valid position. 0 disables this limit.
+    // @Units: m
+    // @Range: 0 500
+    // @Increment: 1
+    // @User: Standard
+    AP_GROUPINFO("TORP_FS_SIDE", 33, ParametersG2, torpedo_fs_side_m, 0.0f),
 #endif
 
     AP_GROUPEND

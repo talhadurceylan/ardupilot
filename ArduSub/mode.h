@@ -298,8 +298,8 @@ public:
     bool torpedo_set_forward(float forward);
     // hold the current depth and heading without thrust, forgetting the targets
     void torpedo_control_start();
-    // time of the last target or thrust command
-    uint32_t torpedo_last_target_ms() const;
+    // true if there was no target or thrust command for FS_GUID_TIMEOUT, counted from since_ms at the earliest
+    bool torpedo_target_timeout(uint32_t since_ms) const;
 #endif
 
 protected:

@@ -496,7 +496,7 @@ MAV_RESULT GCS_MAVLINK_Sub::handle_MAV_CMD_DO_CHANGE_SPEED(const mavlink_command
 #if AP_MOTORS_FRAME_TORPEDO_ENABLED
     if (sub.is_torpedo_frame()) {
         // no speed controller: only the throttle (param3, percent, -1 for no change) is used, in GUIDED
-        if (packet.param3 < 0.0f || sub.control_mode != Mode::Number::GUIDED) {
+        if (!isfinite(packet.param3) || packet.param3 < 0.0f || sub.control_mode != Mode::Number::GUIDED) {
             return MAV_RESULT_DENIED;
         }
         if (!sub.mode_guided.torpedo_set_forward(constrain_float(packet.param3 * 0.01f, 0.0f, 1.0f))) {
@@ -980,6 +980,11 @@ void GCS_MAVLINK_Sub::handle_torpedo_position_target_local_ned(const mavlink_set
         return;
     }
 
+    const bool use_heading = (packet.type_mask & MAVLINK_SET_POS_TYPE_MASK_YAW_IGNORE) == 0;
+    if (!isfinite(packet.z) || (use_heading && !isfinite(packet.yaw))) {
+        return;
+    }
+
     float depth_m = packet.z;
     switch (packet.coordinate_frame) {
     case MAV_FRAME_LOCAL_NED:
@@ -995,7 +1000,6 @@ void GCS_MAVLINK_Sub::handle_torpedo_position_target_local_ned(const mavlink_set
         return;
     }
 
-    const bool use_heading = (packet.type_mask & MAVLINK_SET_POS_TYPE_MASK_YAW_IGNORE) == 0;
     float heading_cd = degrees(packet.yaw) * 100.0f;
     if (packet.coordinate_frame == MAV_FRAME_BODY_OFFSET_NED) {
         heading_cd += sub.ahrs.yaw_sensor;
@@ -1011,10 +1015,20 @@ void GCS_MAVLINK_Sub::handle_torpedo_attitude_target(const mavlink_set_attitude_
         (packet.type_mask & ATTITUDE_TARGET_TYPEMASK_ATTITUDE_IGNORE) != 0) {
         return;
     }
+    const bool use_thrust = (packet.type_mask & ATTITUDE_TARGET_TYPEMASK_THROTTLE_IGNORE) == 0;
+    const Quaternion attitude(packet.q[0], packet.q[1], packet.q[2], packet.q[3]);
+    for (const float q : packet.q) {
+        if (!isfinite(q)) {
+            return;
+        }
+    }
+    if (fabsf(attitude.length() - 1.0f) > 0.1f || (use_thrust && !isfinite(packet.thrust))) {
+        return;
+    }
     float roll_rad, pitch_rad, yaw_rad;
-    Quaternion(packet.q[0], packet.q[1], packet.q[2], packet.q[3]).to_euler(roll_rad, pitch_rad, yaw_rad);
+    attitude.to_euler(roll_rad, pitch_rad, yaw_rad);
     sub.mode_guided.torpedo_set_pitch_heading(degrees(pitch_rad) * 100.0f, degrees(yaw_rad) * 100.0f);
-    if ((packet.type_mask & ATTITUDE_TARGET_TYPEMASK_THROTTLE_IGNORE) == 0) {
+    if (use_thrust) {
         sub.mode_guided.torpedo_set_forward(packet.thrust);
     }
 }
