@@ -27,6 +27,10 @@ public:
     // Return current status
     bool get_status(void) const { return _status; }
 
+    // time in milliseconds for which a sensor has been detecting a leak without a break, 0 if all
+    // are dry. Does not include the cooldown or leaks set externally
+    uint32_t get_detect_duration_ms(void) const;
+
     // Set status externally, ie via mavlink message from subsystems
     void set_detect(void);
 
@@ -46,6 +50,8 @@ private:
 
     bool _status; // Current status, true if leak detected, false if all sensors dry
     uint32_t _last_detect_ms;
+    uint32_t _detect_start_ms; // start of the current detection by the sensors
+    bool _detecting; // true if a sensor detected a leak in the last update
 
     AP_Int8 _pin[LEAKDETECTOR_MAX_INSTANCES]; // Pin that detector is connected to
     AP_Int8 _default_reading[LEAKDETECTOR_MAX_INSTANCES]; // Default reading when leak detector is dry

@@ -1,6 +1,7 @@
 #include "AP_LeakDetector.h"
 #include "AP_LeakDetector_Analog.h"
 #include "AP_LeakDetector_Digital.h"
+#include <AP_Math/AP_Math.h>
 
 extern const AP_HAL::HAL &hal;
 
@@ -69,7 +70,9 @@ const AP_Param::GroupInfo AP_LeakDetector::var_info[] = {
 
 AP_LeakDetector::AP_LeakDetector() :
     _status(false),
-    _last_detect_ms(0)
+    _last_detect_ms(0),
+    _detect_start_ms(0),
+    _detecting(false)
 {
     AP_Param::setup_object_defaults(this, var_info);
 
@@ -96,19 +99,34 @@ void AP_LeakDetector::init()
 bool AP_LeakDetector::update()
 {
     uint32_t tnow = AP_HAL::millis();
+    bool detecting = false;
 
     for (int i = 0; i < LEAKDETECTOR_MAX_INSTANCES; i++) {
         if (_drivers[i] != NULL) {
             _drivers[i]->read();
             if (_state[i].status) {
                 _last_detect_ms = tnow;
+                detecting = true;
             }
         }
     }
 
+    if (detecting && !_detecting) {
+        _detect_start_ms = tnow;
+    }
+    _detecting = detecting;
+
     _status = tnow < _last_detect_ms + LEAKDETECTOR_COOLDOWN_MS;
 
     return _status;
+}
+
+uint32_t AP_LeakDetector::get_detect_duration_ms() const
+{
+    if (!_detecting) {
+        return 0;
+    }
+    return MAX(AP_HAL::millis() - _detect_start_ms, 1U);
 }
 
 void AP_LeakDetector::set_detect()
