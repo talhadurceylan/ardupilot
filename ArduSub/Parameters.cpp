@@ -787,6 +787,16 @@ const AP_Param::GroupInfo ParametersG2::var_info[] = {
     // @User: Advanced
     AP_GROUPINFO("FS_DEPTH_TIMEOUT", 26, ParametersG2, failsafe_depth_timeout, 0),
 
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    // @Param: TORP_SAFETY
+    // @DisplayName: Torpedo mission safety states
+    // @Description: Enables the safety states of an autonomous mission on the torpedo frame. The vehicle can only be armed in GUIDED, at least 60 seconds after power on, with the arming checks passed and after a 10 second audible warning. Arming starts the mission. During the mission only the onboard computer (component 191 of this system) can command the vehicle. A disarm, a mode change or 3 seconds without a target end the mission, and the vehicle must then be power cycled before it can be armed again.
+    // @Values: 0:Disabled,1:Enabled
+    // @RebootRequired: True
+    // @User: Standard
+    AP_GROUPINFO("TORP_SAFETY", 27, ParametersG2, torpedo_safety_enable, 0),
+#endif
+
     AP_GROUPEND
 };
 

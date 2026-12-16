@@ -58,6 +58,8 @@ private:
 #if AP_MOTORS_FRAME_TORPEDO_ENABLED
     void handle_torpedo_position_target_local_ned(const mavlink_set_position_target_local_ned_t &packet);
     void handle_torpedo_attitude_target(const mavlink_set_attitude_target_t &packet);
+    void refuse_command(const mavlink_message_t &msg);
+    MAV_RESULT handle_preflight_reboot(const mavlink_command_int_t &packet, const mavlink_message_t &msg) override;
 #endif
     MAV_RESULT handle_MAV_CMD_DO_MOTOR_TEST(const mavlink_command_int_t &packet);
     MAV_RESULT handle_MAV_CMD_NAV_LOITER_UNLIM(const mavlink_command_int_t &packet);

@@ -417,6 +417,10 @@ public:
 #endif
 
     AP_Float failsafe_depth_timeout;
+
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    AP_Int8 torpedo_safety_enable;
+#endif
 };
 
 extern const AP_Param::Info        var_info[];

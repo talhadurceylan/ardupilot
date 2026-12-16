@@ -71,6 +71,7 @@
 #include "GCS_MAVLink_Sub.h"
 #include "RC_Channel_Sub.h"         // RC Channel Library
 #include "Parameters.h"
+#include "torpedo_safety.h"
 #include "AP_Arming_Sub.h"
 #include "GCS_Sub.h"
 #include "mode.h"
@@ -121,6 +122,7 @@ public:
     friend class ModeCircle;
     friend class ModeSurface;
     friend class ModeMotordetect;
+    friend class TorpedoSafety;
 
     Sub(void);
 
@@ -289,6 +291,10 @@ private:
                            _failsafe_priorities};
 
     AP_Arming_Sub arming;
+
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    TorpedoSafety torpedo_safety;
+#endif
 
     // Altitude
     // The cm/s we are moving up or down based on filtered data - Positive = UP

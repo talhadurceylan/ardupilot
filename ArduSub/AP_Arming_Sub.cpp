@@ -77,6 +77,15 @@ bool AP_Arming_Sub::arm(AP_Arming::Method method, bool do_arming_checks)
 
     in_arm_motors = true;
 
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    // not an arming check: forced arming must not get around it
+    if (!sub.torpedo_safety.start_allowed()) {
+        AP_Notify::events.arming_failed = true;
+        in_arm_motors = false;
+        return false;
+    }
+#endif
+
     //if RC checks enabled, and RC_OPTIONS enabled for "0" throttle, and enabled check for throttle within trim position
     if (check_enabled(Check::RC) &&
      rc().option_is_enabled(RC_Channels::Option::ARMING_CHECK_THROTTLE) &&

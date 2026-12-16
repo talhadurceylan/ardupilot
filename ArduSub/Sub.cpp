@@ -203,6 +203,11 @@ void Sub::fifty_hz_loop()
     failsafe_ekf_check();
 
     failsafe_sensors_check();
+
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    torpedo_safety.update();
+#endif
+
 #if !AP_SUB_RC_ENABLED
     rc().read_input();
 #endif

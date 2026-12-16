@@ -159,6 +159,13 @@ bool GCS_MAVLINK_Sub::send_info()
     CHECK_PAYLOAD_SIZE(NAMED_VALUE_FLOAT);
     send_named_float("RollPitch", sub.roll_pitch_flag);
 
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    if (sub.torpedo_safety.is_enabled()) {
+        CHECK_PAYLOAD_SIZE(NAMED_VALUE_FLOAT);
+        send_named_float("TorpState", float(sub.torpedo_safety.get_state()));
+    }
+#endif
+
     CHECK_PAYLOAD_SIZE(NAMED_VALUE_FLOAT);
     send_named_float("RFTarget", sub.mode_surftrak.get_rangefinder_target_cm() * 0.01f);
 
@@ -439,6 +446,15 @@ MAV_RESULT GCS_MAVLINK_Sub::handle_command_int_packet(const mavlink_command_int_
     case MAV_CMD_NAV_LAND:
         return handle_MAV_CMD_NAV_LAND(packet);
 
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    case MAV_CMD_USER_1:
+        // param1 = 1: reset the torpedo safety states before the mission
+        if (!sub.torpedo_safety.is_enabled() || !is_equal(packet.param1, 1.0f)) {
+            return MAV_RESULT_UNSUPPORTED;
+        }
+        return sub.torpedo_safety.reset() ? MAV_RESULT_ACCEPTED : MAV_RESULT_DENIED;
+#endif
+
     }
 
     return GCS_MAVLINK::handle_command_int_packet(packet, msg);
@@ -555,8 +571,39 @@ void GCS_MAVLINK_Sub::handle_manual_control_axes(const mavlink_manual_control_t 
         sub.failsafe.last_pilot_input_ms = AP_HAL::millis();
 }
 
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+// answer a command that is refused by the torpedo safety state
+void GCS_MAVLINK_Sub::refuse_command(const mavlink_message_t &msg)
+{
+    uint16_t command;
+    if (msg.msgid == MAVLINK_MSG_ID_COMMAND_LONG) {
+        command = mavlink_msg_command_long_get_command(&msg);
+    } else if (msg.msgid == MAVLINK_MSG_ID_COMMAND_INT) {
+        command = mavlink_msg_command_int_get_command(&msg);
+    } else {
+        return;
+    }
+    mavlink_msg_command_ack_send(chan, command, MAV_RESULT_DENIED, 0, 0, msg.sysid, msg.compid);
+}
+
+MAV_RESULT GCS_MAVLINK_Sub::handle_preflight_reboot(const mavlink_command_int_t &packet, const mavlink_message_t &msg)
+{
+    if (!sub.torpedo_safety.reboot_allowed()) {
+        return MAV_RESULT_DENIED;
+    }
+    return GCS_MAVLINK::handle_preflight_reboot(packet, msg);
+}
+#endif
+
 void GCS_MAVLINK_Sub::handle_message(const mavlink_message_t &msg)
 {
+#if AP_MOTORS_FRAME_TORPEDO_ENABLED
+    if (!sub.torpedo_safety.accept_message(msg)) {
+        refuse_command(msg);
+        return;
+    }
+#endif
+
     switch (msg.msgid) {
 
     case MAVLINK_MSG_ID_RC_CHANNELS_OVERRIDE: {     // MAV ID: 70

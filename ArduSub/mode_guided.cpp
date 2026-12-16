@@ -876,6 +876,11 @@ bool ModeGuided::torpedo_set_forward(float forward)
     return true;
 }
 
+uint32_t ModeGuided::torpedo_last_target_ms() const
+{
+    return guided_torpedo_state.update_time_ms;
+}
+
 // torpedo frame: roll level, pitch from the depth controller or the pitch target, heading target,
 // forward thrust. Without new targets for GUIDED_TORPEDO_TIMEOUT_MS the thrust stops and the
 // pitch levels, a positively buoyant vehicle then rises to the surface.

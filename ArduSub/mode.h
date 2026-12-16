@@ -296,6 +296,10 @@ public:
     void torpedo_set_pitch_heading(float pitch_cd, float heading_cd);
     // torpedo frame: forward thrust, -1 to 1
     bool torpedo_set_forward(float forward);
+    // hold the current depth and heading without thrust, forgetting the targets
+    void torpedo_control_start();
+    // time of the last target or thrust command
+    uint32_t torpedo_last_target_ms() const;
 #endif
 
 protected:
@@ -317,7 +321,6 @@ private:
     void guided_posvelaccel_control_start();
     void guided_angle_control_start();
 #if AP_MOTORS_FRAME_TORPEDO_ENABLED
-    void torpedo_control_start();
     void torpedo_control_run();
 #endif
 };
