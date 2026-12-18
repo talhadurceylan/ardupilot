@@ -427,6 +427,7 @@ public:
     AP_Float torpedo_fs_back_m;
     AP_Float torpedo_fs_side_m;
     AP_Float torpedo_fs_depth_m;
+    AP_Float torpedo_fs_dvl_s;
 #endif
 };
 

@@ -179,6 +179,10 @@ void Sub::run_rate_controller()
     motors.set_dt_s(last_loop_time_s);
     attitude_control.set_dt_s(last_loop_time_s);
     pos_control.set_dt_s(last_loop_time_s);
+#if AC_ATTITUDE_CONTROL_SUB_SPEED_SCALING_ENABLED
+    // also in MANUAL, so the speed is current when a mode that uses it starts
+    attitude_control.update_forward_speed();
+#endif
 
     //don't run rate controller in manual or motordetection modes
     if (control_mode != Mode::Number::MANUAL && control_mode != Mode::Number::MOTOR_DETECT) {

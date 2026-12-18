@@ -48,6 +48,7 @@ void TorpedoSafety::update_locked(uint32_t now_ms)
         start_heading_rad = sub.ahrs.get_yaw_rad();
         inside_field_ms = now_ms;
         above_depth_ms = now_ms;
+        speed_estimated = false;
         set_state(State::ACTIVE, Reason::STARTED);
         return;
     }
@@ -100,6 +101,8 @@ void TorpedoSafety::update_active(uint32_t now_ms)
         end_mission(Reason::FIELD_LIMIT);
     } else if (depth_limit_exceeded(now_ms)) {
         end_mission(Reason::DEPTH_LIMIT);
+    } else if (speed_lost(now_ms)) {
+        end_mission(Reason::SPEED_LOST);
     }
 }
 
@@ -160,6 +163,29 @@ bool TorpedoSafety::depth_limit_exceeded(uint32_t now_ms)
     return now_ms - above_depth_ms >= TORPEDO_SAFETY_DEPTH_MS;
 }
 
+// true when the EKF has had no measured horizontal velocity for TORP_FS_DVL. Time before the start
+// does not count, so the mission can not end the moment it starts.
+bool TorpedoSafety::speed_lost(uint32_t now_ms)
+{
+#if AC_ATTITUDE_CONTROL_SUB_SPEED_SCALING_ENABLED
+    const bool estimated = sub.attitude_control.forward_speed_estimated();
+    if (estimated != speed_estimated) {
+        speed_estimated = estimated;
+        const bool measured = now_ms - sub.attitude_control.forward_speed_measured_ms() < 100;
+        gcs().send_text(estimated || !measured ? MAV_SEVERITY_WARNING : MAV_SEVERITY_INFO, "Torpedo: speed %s",
+                        estimated ? "lost, estimating" : (measured ? "measured again" : "estimate expired"));
+    }
+    const float limit_s = sub.g2.torpedo_fs_dvl_s;
+    if (!is_positive(limit_s)) {
+        return false;
+    }
+    const uint32_t measured_ms = MAX(sub.attitude_control.forward_speed_measured_ms(), state_ms);
+    return now_ms - measured_ms >= limit_s * 1000.0f;
+#else
+    return false;
+#endif
+}
+
 void TorpedoSafety::end_mission(Reason reason)
 {
     // lock first so that nothing can arm in between
@@ -174,7 +200,7 @@ void TorpedoSafety::set_state(State new_state, Reason reason)
     static const char *state_names[] { "SAFE", "READY", "ACTIVE", "ENDED" };
     static const char *reason_names[] { "boot", "checks passed", "checks failed", "reset", "started",
                                         "disarmed", "companion lost", "mode changed", "watchdog",
-                                        "leak", "time limit", "field limit", "depth limit" };
+                                        "leak", "time limit", "field limit", "depth limit", "speed lost" };
 
     state = new_state;
     state_ms = AP_HAL::millis();
@@ -186,7 +212,7 @@ void TorpedoSafety::set_state(State new_state, Reason reason)
     // @Description: Torpedo mission safety state changes
     // @Field: TimeUS: Time since system startup
     // @Field: St: State entered, 0:SAFE 1:READY 2:ACTIVE 3:ENDED
-    // @Field: Rsn: Reason, 0:boot 1:checks passed 2:checks failed 3:reset 4:started 5:disarmed 6:companion lost 7:mode changed 8:watchdog 9:leak 10:time limit 11:field limit 12:depth limit
+    // @Field: Rsn: Reason, 0:boot 1:checks passed 2:checks failed 3:reset 4:started 5:disarmed 6:companion lost 7:mode changed 8:watchdog 9:leak 10:time limit 11:field limit 12:depth limit 13:speed lost
     AP::logger().Write("TSAF", "TimeUS,St,Rsn", "QBB",
                        AP_HAL::micros64(),
                        uint8_t(state),

@@ -38,6 +38,7 @@ public:
         TIME_LIMIT     = 10,
         FIELD_LIMIT    = 11,
         DEPTH_LIMIT    = 12,
+        SPEED_LOST     = 13,  // no measured horizontal velocity (DVL)
     };
 
     // run the state machine, called at 50Hz
@@ -67,6 +68,7 @@ private:
     bool time_limit_reached(uint32_t now_ms) const;
     bool field_limit_exceeded(uint32_t now_ms);
     bool depth_limit_exceeded(uint32_t now_ms);
+    bool speed_lost(uint32_t now_ms);
 
     bool initialised;
     bool enabled;           // TORP_SAFETY at boot
@@ -83,6 +85,7 @@ private:
     float start_heading_rad;
     uint32_t inside_field_ms;   // last time the vehicle was inside the limits or had no position
     uint32_t above_depth_ms;    // last time the vehicle was above the depth limit or had no depth
+    bool speed_estimated;       // the speed estimate is in use, for the messages
 };
 
 #endif  // AP_MOTORS_FRAME_TORPEDO_ENABLED

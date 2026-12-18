@@ -858,6 +858,15 @@ const AP_Param::GroupInfo ParametersG2::var_info[] = {
     // @Increment: 0.5
     // @User: Standard
     AP_GROUPINFO("TORP_FS_DEPTH", 34, ParametersG2, torpedo_fs_depth_m, 0.0f),
+
+    // @Param: TORP_FS_DVL
+    // @DisplayName: Torpedo speed measurement loss time
+    // @Description: With TORP_SAFETY enabled, the mission ends when the EKF has had no measured horizontal velocity (DVL) for this long. Until then depth control goes on with the speed estimate of ATC_SPD_HOLD, which should be at least this long. 0 disables this rule.
+    // @Units: s
+    // @Range: 0 60
+    // @Increment: 0.5
+    // @User: Standard
+    AP_GROUPINFO("TORP_FS_DVL", 35, ParametersG2, torpedo_fs_dvl_s, 0.0f),
 #endif
 
     AP_GROUPEND
