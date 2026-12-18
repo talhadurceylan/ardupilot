@@ -5,6 +5,7 @@
 #define TORPEDO_SAFETY_POWER_ON_MS   60000  // thrust locked for this long after power on or a reset
 #define TORPEDO_SAFETY_WARNING_MS    10000  // audible warning before the vehicle can be started
 #define TORPEDO_SAFETY_FIELD_MS       1000  // time outside the field limits that ends the mission
+#define TORPEDO_SAFETY_DEPTH_MS       1000  // time below the depth limit that ends the mission
 
 void TorpedoSafety::update()
 {
@@ -46,6 +47,7 @@ void TorpedoSafety::update_locked(uint32_t now_ms)
         start_position_valid = false;
         start_heading_rad = sub.ahrs.get_yaw_rad();
         inside_field_ms = now_ms;
+        above_depth_ms = now_ms;
         set_state(State::ACTIVE, Reason::STARTED);
         return;
     }
@@ -96,6 +98,8 @@ void TorpedoSafety::update_active(uint32_t now_ms)
         end_mission(Reason::TIME_LIMIT);
     } else if (field_limit_exceeded(now_ms)) {
         end_mission(Reason::FIELD_LIMIT);
+    } else if (depth_limit_exceeded(now_ms)) {
+        end_mission(Reason::DEPTH_LIMIT);
     }
 }
 
@@ -143,6 +147,19 @@ bool TorpedoSafety::field_limit_exceeded(uint32_t now_ms)
     return now_ms - inside_field_ms >= TORPEDO_SAFETY_FIELD_MS;
 }
 
+// true after TORPEDO_SAFETY_DEPTH_MS below the limit, measured by the depth sensor so that an EKF
+// error can not hide it. An unhealthy sensor is the depth sensor failsafe's job.
+bool TorpedoSafety::depth_limit_exceeded(uint32_t now_ms)
+{
+    const float limit_m = sub.g2.torpedo_fs_depth_m;
+    if (!is_positive(limit_m) || !sub.ap.depth_sensor_present || !sub.sensor_health.depth ||
+        -sub.barometer.get_altitude() <= limit_m) {
+        above_depth_ms = now_ms;
+        return false;
+    }
+    return now_ms - above_depth_ms >= TORPEDO_SAFETY_DEPTH_MS;
+}
+
 void TorpedoSafety::end_mission(Reason reason)
 {
     // lock first so that nothing can arm in between
@@ -157,7 +174,7 @@ void TorpedoSafety::set_state(State new_state, Reason reason)
     static const char *state_names[] { "SAFE", "READY", "ACTIVE", "ENDED" };
     static const char *reason_names[] { "boot", "checks passed", "checks failed", "reset", "started",
                                         "disarmed", "companion lost", "mode changed", "watchdog",
-                                        "leak", "time limit", "field limit" };
+                                        "leak", "time limit", "field limit", "depth limit" };
 
     state = new_state;
     state_ms = AP_HAL::millis();
@@ -169,7 +186,7 @@ void TorpedoSafety::set_state(State new_state, Reason reason)
     // @Description: Torpedo mission safety state changes
     // @Field: TimeUS: Time since system startup
     // @Field: St: State entered, 0:SAFE 1:READY 2:ACTIVE 3:ENDED
-    // @Field: Rsn: Reason, 0:boot 1:checks passed 2:checks failed 3:reset 4:started 5:disarmed 6:companion lost 7:mode changed 8:watchdog 9:leak 10:time limit 11:field limit
+    // @Field: Rsn: Reason, 0:boot 1:checks passed 2:checks failed 3:reset 4:started 5:disarmed 6:companion lost 7:mode changed 8:watchdog 9:leak 10:time limit 11:field limit 12:depth limit
     AP::logger().Write("TSAF", "TimeUS,St,Rsn", "QBB",
                        AP_HAL::micros64(),
                        uint8_t(state),

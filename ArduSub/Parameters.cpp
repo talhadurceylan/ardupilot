@@ -849,6 +849,15 @@ const AP_Param::GroupInfo ParametersG2::var_info[] = {
     // @Increment: 1
     // @User: Standard
     AP_GROUPINFO("TORP_FS_SIDE", 33, ParametersG2, torpedo_fs_side_m, 0.0f),
+
+    // @Param: TORP_FS_DEPTH
+    // @DisplayName: Torpedo maximum depth
+    // @Description: With TORP_SAFETY enabled, the mission ends when the depth sensor measures more than this depth for 1 second. The thrust stops and a positively buoyant vehicle rises. Not checked while the depth sensor is unhealthy. 0 disables this limit.
+    // @Units: m
+    // @Range: 0 100
+    // @Increment: 0.5
+    // @User: Standard
+    AP_GROUPINFO("TORP_FS_DEPTH", 34, ParametersG2, torpedo_fs_depth_m, 0.0f),
 #endif
 
     AP_GROUPEND
