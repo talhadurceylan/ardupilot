@@ -78,8 +78,20 @@ public:
     void input_euler_angle_roll_pitch_slew_yaw_cd(float euler_roll_angle_cd, float euler_pitch_angle_cd, float euler_yaw_angle_cd, float slew_yaw_rate_cds);
 
     // returns true and the forward speed in m/s along the body x axis when the EKF has a horizontal velocity
-    // estimate from a measurement, false in constant position mode where the velocity is not measured
+    // estimate from a measurement, or for ATC_SPD_HOLD seconds after the measurement was lost an estimate
+    // from the last measured speed. False in constant position mode after that.
     bool get_forward_speed_ms(float &speed_ms) const;
+
+#if AC_ATTITUDE_CONTROL_SUB_SPEED_SCALING_ENABLED
+    // update the forward speed returned by get_forward_speed_ms, call every loop before the mode runs
+    void update_forward_speed();
+
+    // true while get_forward_speed_ms returns an estimate instead of a measurement
+    bool forward_speed_estimated() const { return _spd_estimated; }
+
+    // system time of the last measured forward speed in ms, 0 if there was none yet
+    uint32_t forward_speed_measured_ms() const { return _spd_meas_time_ms; }
+#endif
 
     // user settable parameters
     static const struct AP_Param::GroupInfo var_info[];
@@ -144,5 +156,21 @@ protected:
     AP_Float              _spd_ref;         // forward speed the rate gains are tuned at, 0 disables speed scaling
     AP_Float              _spd_exp;         // speed scaling exponent
     AP_Float              _spd_min;         // speed below which the scaler is held and the integrators are frozen
+    AP_Float              _spd_hold;        // time the speed is estimated after the measurement is lost, 0 disables
+
+    bool                  _spd_valid;           // _spd_ms holds a measured or estimated speed
+    bool                  _spd_estimated;       // _spd_ms is an estimate
+    float                 _spd_ms;              // forward speed in m/s
+    uint32_t              _spd_meas_time_ms;    // system time of the last measured speed
+    // measured speed and forward input sampled once a second, the older sample is the base of the
+    // estimate: the EKF resets its velocity in the same update in which it stops reporting a measurement
+    struct {
+        float speed_ms;
+        float forward;
+    } _spd_sample[2];
+    uint32_t              _spd_sample_ms;       // system time of the newer sample
 #endif
+
+    // forward speed from the EKF when its horizontal velocity comes from a measurement
+    bool get_measured_forward_speed_ms(float &speed_ms) const;
 };

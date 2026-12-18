@@ -333,6 +333,15 @@ const AP_Param::GroupInfo AC_AttitudeControl_Sub::var_info[] = {
     // @Increment: 0.05
     // @User: Advanced
     AP_GROUPINFO("SPD_MIN", 9, AC_AttitudeControl_Sub, _spd_min, 0.5f),
+
+    // @Param: SPD_HOLD
+    // @DisplayName: Speed estimate time without a measurement
+    // @Description: When the forward speed measurement is lost (for example a DVL dropout), the last measured speed is used for this long, scaled with the forward input. A propeller's thrust and the hull drag both grow with the square of speed, so the steady speed is taken proportional to the forward input. After this time the speed counts as unknown. 0 disables the estimate.
+    // @Units: s
+    // @Range: 0 60
+    // @Increment: 0.5
+    // @User: Advanced
+    AP_GROUPINFO("SPD_HOLD", 10, AC_AttitudeControl_Sub, _spd_hold, 0.0f),
 #endif
 
     // @Param: RAT_RLL_FILT
@@ -492,9 +501,66 @@ float AC_AttitudeControl_Sub::get_speed_scaler(bool &low_speed) const
 }
 #endif
 
+#if AC_ATTITUDE_CONTROL_SUB_SPEED_SCALING_ENABLED
+// update the forward speed from the measurement, or estimate it for ATC_SPD_HOLD after the measurement was lost
+void AC_AttitudeControl_Sub::update_forward_speed()
+{
+    const uint32_t now_ms = AP_HAL::millis();
+    float speed;
+    if (get_measured_forward_speed_ms(speed)) {
+        _spd_ms = speed;
+        _spd_valid = true;
+        _spd_estimated = false;
+        if (_spd_meas_time_ms == 0 || now_ms - _spd_meas_time_ms > 100) {
+            // first measurement or back after a loss: the samples are from now on
+            _spd_sample[0] = _spd_sample[1] = { speed, _motors.get_forward() };
+            _spd_sample_ms = now_ms;
+        } else if (now_ms - _spd_sample_ms >= 1000) {
+            _spd_sample[0] = _spd_sample[1];
+            _spd_sample[1] = { speed, _motors.get_forward() };
+            _spd_sample_ms = now_ms;
+        }
+        _spd_meas_time_ms = MAX(now_ms, 1U);
+        return;
+    }
+    _spd_valid = false;
+    _spd_estimated = false;
+    if (!is_positive(_spd_hold) || _spd_meas_time_ms == 0 || now_ms - _spd_meas_time_ms > _spd_hold * 1000.0f) {
+        return;
+    }
+    const float fwd = _motors.get_forward();
+    const float base_speed = _spd_sample[0].speed_ms;
+    const float base_fwd = _spd_sample[0].forward;
+    if (fabsf(base_fwd) < 0.05f) {
+        // measured without thrust: nothing to scale from
+        if (fabsf(fwd) >= 0.05f) {
+            return;
+        }
+        _spd_ms = base_speed;
+    } else {
+        _spd_ms = base_speed * fwd / base_fwd;
+    }
+    _spd_valid = true;
+    _spd_estimated = true;
+}
+#endif
+
+// returns true and the forward speed in m/s along the body x axis, see the header
+bool AC_AttitudeControl_Sub::get_forward_speed_ms(float &speed_ms) const
+{
+#if AC_ATTITUDE_CONTROL_SUB_SPEED_SCALING_ENABLED
+    if (_spd_valid) {
+        speed_ms = _spd_ms;
+    }
+    return _spd_valid;
+#else
+    return get_measured_forward_speed_ms(speed_ms);
+#endif
+}
+
 // returns true and the forward speed in m/s along the body x axis when the EKF has a horizontal velocity
 // estimate from a measurement, false in constant position mode where the velocity is not measured
-bool AC_AttitudeControl_Sub::get_forward_speed_ms(float &speed_ms) const
+bool AC_AttitudeControl_Sub::get_measured_forward_speed_ms(float &speed_ms) const
 {
     nav_filter_status filt_status;
     Vector3f vel_ned;
